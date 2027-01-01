@@ -1,46 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { projectPath, replacePath } from "../router";
 import type { SearchResponse } from "../types";
 import { Cards } from "./Cards";
-
-const DELAY = 300;
-
-const queryInUrl = () => new URLSearchParams(location.search).get("q")?.trim() ?? "";
-
-/** 検索欄の状態。結果を開いてから戻っても続きから見られるよう、言葉は URL にも残す */
-export function useSearch(project: string) {
-  const [input, setInput] = useState(queryInUrl);
-  const [query, setQuery] = useState(queryInUrl);
-  const [composing, setComposing] = useState(false);
-
-  useEffect(() => {
-    const next = input.trim();
-    if (composing || next === query) return;
-    const apply = () => {
-      setQuery(next);
-      replacePath(`${projectPath(project)}${next ? `?q=${encodeURIComponent(next)}` : ""}`);
-    };
-    const timer = setTimeout(apply, next ? DELAY : 0);
-    return () => clearTimeout(timer);
-  }, [input, query, composing, project]);
-
-  const box = (
-    <input
-      type="search"
-      className="search"
-      aria-label="ページを検索"
-      placeholder="検索"
-      maxLength={100}
-      value={input}
-      onChange={(e) => setInput(e.target.value)}
-      // 日本語の変換中は、確定するまで探さない
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={() => setComposing(false)}
-    />
-  );
-  return { query, box };
-}
 
 export function SearchResults({ project, query }: { project: string; query: string }) {
   const [result, setResult] = useState<SearchResponse | null>(null);
