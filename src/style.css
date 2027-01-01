@@ -200,15 +200,16 @@ input {
     font-size: 13px;
   }
 }
-.page-box {
+/* 入力欄の右に「＋」を付けたもの */
+.add-box {
   display: flex;
   height: 32px;
 }
-.page-box input {
+.add-box input {
   padding-block: 0;
   border-radius: 6px 0 0 6px;
 }
-.page-box .button {
+.add-box .button {
   display: flex;
   align-items: center;
   margin-left: -1px;
@@ -283,6 +284,9 @@ header .button {
   display: flex;
   max-width: 440px;
   gap: 8px;
+}
+.form .add-box {
+  gap: 0;
 }
 .settings {
   display: flex;

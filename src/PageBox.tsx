@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "./Link";
+import { PlusIcon } from "./PlusIcon";
 import {
   navigate,
   newPagePath,
@@ -64,7 +65,7 @@ export function PageBox({ project }: { project: string }) {
   };
 
   return (
-    <form className="page-box" role="search" onSubmit={onSubmit}>
+    <form className="page-box add-box" role="search" onSubmit={onSubmit}>
       <input
         type="search"
         aria-label="ページを検索、または新しいページのタイトル"
@@ -83,9 +84,7 @@ export function PageBox({ project }: { project: string }) {
         aria-label="新しいページ"
         title={text ? `「${text}」のページを書く` : "新しいページを書く"}
       >
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-        </svg>
+        <PlusIcon />
       </Link>
     </form>
   );
