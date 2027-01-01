@@ -1,45 +1,60 @@
-import { expect, test } from "@playwright/test";
-import { createPage, fetchText, line, pagePath, signIn, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  api,
+  createPage,
+  createProject,
+  fetchText,
+  line,
+  pageApi,
+  pagePath,
+  projectPath,
+  signIn,
+  test,
+  unique,
+} from "./helpers";
 
 // ブラウザからの DELETE には必ず付く。無いと CSRF 対策で断られる
 const headers = { Origin: "http://localhost:4173" };
 
-test("ほかの人のページは見えず、変更も削除もできない", async ({ page, browser }) => {
-  await signIn(page);
+test("ほかの人のプロジェクトとページは見えず、変更も削除もできない", async ({ page, browser }) => {
   const title = unique("秘密");
   const id = await createPage(page.request, `${title}\n[共通の話題]`);
+  const mine = decodeURIComponent(projectPath().slice(1));
 
   const other = await (await browser.newContext()).newPage();
   await signIn(other);
-  const api = other.request;
-  await createPage(api, `${unique("他人")}\n[共通の話題] [${title}]`);
-  for (const path of [
-    "/api/pages",
-    `/api/page?title=${encodeURIComponent(title)}`,
-    `/api/page?title=${encodeURIComponent("共通の話題")}`,
+  const { request } = other;
+  const theirs = await createProject(request);
+  expect(await (await request.get("/api/projects")).json()).toEqual([{ name: theirs }]);
+
+  const body = { text: `${title}\n改竄`, baseVersion: 1 };
+  for (const res of [
+    await request.get(api("/pages")),
+    await request.get(api("/titles")),
+    await request.get(api("/search?q=a")),
+    await request.get(pageApi(title)),
+    await request.put(api(`/pages/${id}`), { data: body }),
+    await request.delete(api(`/pages/${id}`), { headers }),
   ]) {
-    expect(await (await api.get(path)).text()).not.toContain(id);
+    expect(res.status()).toBe(404);
   }
+  await other.goto(projectPath());
+  await expect(other.getByText(`プロジェクト「${mine}」は見つかりません`)).toBeVisible();
+
+  // 自分のプロジェクトを通しても、ほかのプロジェクトのページには届かない
   for (const baseVersion of [0, 1]) {
-    const res = await api.put(`/api/pages/${id}`, { data: { text: `${title}\n改竄`, baseVersion } });
+    const res = await request.put(api(`/pages/${id}`, theirs), { data: { ...body, baseVersion } });
     expect(await res.json()).toEqual({ ok: false, reason: "conflict", page: null });
   }
-  expect((await api.delete(`/api/pages/${id}`, { headers })).status()).toBe(204);
+  expect((await request.delete(api(`/pages/${id}`, theirs), { headers })).status()).toBe(204);
   expect(await fetchText(page, title)).toBe(`${title}\n[共通の話題]`);
-
-  // 同じタイトルのページは、人ごとに作れる
-  await createPage(api, `${title}\n別の人`);
-  const related = await (
-    await page.request.get(`/api/page?title=${encodeURIComponent(title)}`)
-  ).json();
-  expect(related.related).toEqual({ direct: [], hops: [] });
+  await other.context().close();
 });
 
 test("ほかのサイトからの書き込みを断る", async ({ page }) => {
-  await signIn(page);
   const title = unique("守る");
   const id = await createPage(page.request, title);
-  const res = await page.request.delete(`/api/pages/${id}`, {
+  const res = await page.request.delete(api(`/pages/${id}`), {
     headers: { Origin: "https://evil.example" },
   });
   expect(res.status()).toBe(403);
@@ -47,7 +62,6 @@ test("ほかのサイトからの書き込みを断る", async ({ page }) => {
 });
 
 test("ログインの期限が切れても、書きかけを失わずに続けられる", async ({ page }) => {
-  await signIn(page);
   const title = unique("長居");
   await createPage(page.request, `${title}\n`);
   await page.goto(pagePath(title));

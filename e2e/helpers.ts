@@ -4,17 +4,35 @@ import { type APIRequestContext, test as base, expect, type Page } from "@playwr
 /** テスト同士がぶつからないよう、タイトルに付ける目印 */
 export const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
-export const pagePath = (title: string) => `/p/${encodeURIComponent(title)}`;
+/** 今のテストが使うプロジェクト。テストごとに新しく作る */
+let current = "";
 
-export async function createPage(request: APIRequestContext, text: string) {
+export const projectPath = (project = current) => `/${encodeURIComponent(project)}`;
+export const pagePath = (title: string, project = current) =>
+  `${projectPath(project)}/${encodeURIComponent(title)}`;
+export const api = (path: string, project = current) => `/api/projects/${project}${path}`;
+export const pageApi = (title: string, project = current) =>
+  api(`/page?title=${encodeURIComponent(title)}`, project);
+
+export async function createProject(request: APIRequestContext, name = unique("project")) {
+  const res = await request.post("/api/projects", { data: { name } });
+  expect(res.status()).toBe(201);
+  return name;
+}
+
+export async function createPage(request: APIRequestContext, text: string, project = current) {
   const id = randomUUID();
-  const res = await request.put(`/api/pages/${id}`, { data: { text, baseVersion: 0 } });
+  const res = await request.put(api(`/pages/${id}`, project), { data: { text, baseVersion: 0 } });
   expect(await res.json()).toMatchObject({ ok: true });
   return id;
 }
 
-export async function fetchText(page: Page, title: string): Promise<string | undefined> {
-  const res = await page.request.get(`/api/page?title=${encodeURIComponent(title)}`);
+export async function fetchText(
+  page: Page,
+  title: string,
+  project = current,
+): Promise<string | undefined> {
+  const res = await page.request.get(pageApi(title, project));
   return (await res.json()).page?.text;
 }
 
@@ -27,7 +45,14 @@ export async function signIn(page: Page) {
   return userId;
 }
 
-/** page が、新しい人としてログイン済みになっている test */
+/** page が、新しい人としてログイン済みで、プロジェクトを1つ持っている test */
 export const test = base.extend<{ userId: string }>({
-  userId: [async ({ page }, use) => use(await signIn(page)), { auto: true }],
+  userId: [
+    async ({ page }, use) => {
+      const userId = await signIn(page);
+      current = await createProject(page.request);
+      await use(userId);
+    },
+    { auto: true },
+  ],
 });

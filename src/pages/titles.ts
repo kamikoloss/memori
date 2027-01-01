@@ -1,23 +1,38 @@
 import { api } from "../api";
 import { titleKey } from "../syntax";
 
-/** リンク補完の候補。最初に一度だけ取得し、以後は保存した分を手元で足す */
-const titles = new Map<string, string>();
-let loading: Promise<void> | undefined;
-
-export function loadTitles() {
-  loading ??= api.listTitles().then(addTitles, () => {
-    // 補完が効かないだけなので、次にページを開いたときに取り直す
-    loading = undefined;
-  });
+interface Candidates {
+  titles: Map<string, string>;
+  loading?: Promise<void>;
 }
 
-export function addTitles(added: string[]) {
+/** プロジェクトごとのリンク補完の候補。最初に一度だけ取得し、以後は保存した分を手元で足す */
+const projects = new Map<string, Candidates>();
+
+function candidates(project: string): Candidates {
+  let found = projects.get(project);
+  if (!found) projects.set(project, (found = { titles: new Map() }));
+  return found;
+}
+
+export function loadTitles(project: string) {
+  const target = candidates(project);
+  target.loading ??= api.listTitles(project).then(
+    (titles) => addTitles(project, titles),
+    () => {
+      // 補完が効かないだけなので、次にページを開いたときに取り直す
+      target.loading = undefined;
+    },
+  );
+}
+
+export function addTitles(project: string, added: string[]) {
+  const { titles } = candidates(project);
   for (const title of added) titles.set(titleKey(title), title);
 }
 
-export function removeTitle(title: string) {
-  titles.delete(titleKey(title));
+export function removeTitle(project: string, title: string) {
+  candidates(project).titles.delete(titleKey(title));
 }
 
-export const getTitles = () => [...titles.values()];
+export const getTitles = (project: string) => [...candidates(project).titles.values()];

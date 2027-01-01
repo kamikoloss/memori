@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { replacePath } from "../router";
+import { projectPath, replacePath } from "../router";
 import type { SearchResponse } from "../types";
 import { Cards } from "./Cards";
 
@@ -9,7 +9,7 @@ const DELAY = 300;
 const queryInUrl = () => new URLSearchParams(location.search).get("q")?.trim() ?? "";
 
 /** 検索欄の状態。結果を開いてから戻っても続きから見られるよう、言葉は URL にも残す */
-export function useSearch() {
+export function useSearch(project: string) {
   const [input, setInput] = useState(queryInUrl);
   const [query, setQuery] = useState(queryInUrl);
   const [composing, setComposing] = useState(false);
@@ -19,11 +19,11 @@ export function useSearch() {
     if (composing || next === query) return;
     const apply = () => {
       setQuery(next);
-      replacePath(next ? `/?q=${encodeURIComponent(next)}` : "/");
+      replacePath(`${projectPath(project)}${next ? `?q=${encodeURIComponent(next)}` : ""}`);
     };
     const timer = setTimeout(apply, next ? DELAY : 0);
     return () => clearTimeout(timer);
-  }, [input, query, composing]);
+  }, [input, query, composing, project]);
 
   const box = (
     <input
@@ -42,7 +42,7 @@ export function useSearch() {
   return { query, box };
 }
 
-export function SearchResults({ query }: { query: string }) {
+export function SearchResults({ project, query }: { project: string; query: string }) {
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -54,7 +54,7 @@ export function SearchResults({ query }: { query: string }) {
       try {
         let res: SearchResponse;
         do {
-          res = await api.search(query);
+          res = await api.search(project, query);
           if (stopped) return;
           setResult(res);
         } while (res.indexing);
@@ -66,11 +66,11 @@ export function SearchResults({ query }: { query: string }) {
     return () => {
       stopped = true;
     };
-  }, [query, attempt]);
+  }, [project, query, attempt]);
 
   return (
     <>
-      {result && <Cards pages={result.pages} />}
+      {result && <Cards project={project} pages={result.pages} />}
       {failed ? (
         <p className="empty">
           検索できませんでした。

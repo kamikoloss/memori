@@ -48,7 +48,7 @@ export function toIndex(text: string): string {
 const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
 
 /** FTS5 の検索式。空白で区切った言葉をすべて含むページを探す。探せる文字が無ければ null */
-export function toMatch(userId: string, query: string): string | null {
+export function toMatch(projectId: string, query: string): string | null {
   const words = new Set(normalize(query).split(" ").filter(Boolean));
   if (!words.size) return null;
   const phrases = [...words].map((word) => {
@@ -56,5 +56,5 @@ export function toMatch(userId: string, query: string): string | null {
     if (chars.length === 1) return `${quote(word)}*`;
     return quote(chars.slice(1).map((ch, i) => chars[i]! + ch).join(" "));
   });
-  return `user_id : ${quote(userId)} AND {title body} : (${phrases.join(" AND ")})`;
+  return `project_id : ${quote(projectId)} AND {title body} : (${phrases.join(" AND ")})`;
 }

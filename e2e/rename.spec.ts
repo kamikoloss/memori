@@ -1,8 +1,11 @@
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import {
+  api,
   createPage,
+  createProject,
   fetchText,
   line,
+  pageApi,
   pagePath,
   signIn,
   test,
@@ -13,10 +16,10 @@ const put = async (
   request: APIRequestContext,
   id: string,
   data: { text: string; baseVersion: number; titleEditing?: boolean },
-) => (await request.put(`/api/pages/${id}`, { data })).json();
+) => (await request.put(api(`/pages/${id}`), { data })).json();
 
 const fetchPage = async (page: Page, title: string) =>
-  (await page.request.get(`/api/page?title=${encodeURIComponent(title)}`)).json();
+  (await page.request.get(pageApi(title))).json();
 
 test("タイトルを打ち終えたら、リンク元のリンクだけが一度で書き換わる", async ({ page }) => {
   const [old, from] = [unique("旧"), unique("元")];
@@ -90,7 +93,7 @@ test("書き換えの対象と、一覧の順番", async ({ page, browser }) => 
   await test.step("一覧の順番は変わらず、リンクは新しいタイトルにつながる", async () => {
     await put(request, id, { text: `${old}新\n`, baseVersion: 1 });
     expect(await fetchText(page, a)).toBe(`${a}\n[${old}新] [${old}新]`);
-    const { pages } = await (await request.get("/api/pages")).json();
+    const { pages } = await (await request.get(api("/pages"))).json();
     expect(pages.map((p: { title: string }) => p.title)).toEqual([`${old}新`, b, a]);
     expect(pages[2].excerpt).toBe(`${old}新 ${old}新`);
     expect((await fetchPage(page, old)).related.direct).toEqual([]);
@@ -119,14 +122,18 @@ test("書き換えの対象と、一覧の順番", async ({ page, browser }) => 
     expect(await fetchText(page, c)).toBe(`${c}\n[${part}]`);
   });
 
-  await test.step("ほかの人のページは変えない", async () => {
+  await test.step("ほかの人やほかのプロジェクトのページは変えない", async () => {
     const other = await (await browser.newContext()).newPage();
     await signIn(other);
+    const theirs = await createProject(other.request);
+    const second = await createProject(request);
     const shared = unique("共通");
-    await createPage(other.request, `${b}\n[${shared}]`);
+    await createPage(other.request, `${b}\n[${shared}]`, theirs);
+    await createPage(request, `${b}\n[${shared}]`, second);
     const mine = await createPage(request, shared);
     await put(request, mine, { text: `${shared}新`, baseVersion: 1 });
-    expect(await fetchText(other, b)).toBe(`${b}\n[${shared}]`);
+    expect(await fetchText(other, b, theirs)).toBe(`${b}\n[${shared}]`);
+    expect(await fetchText(page, b, second)).toBe(`${b}\n[${shared}]`);
     await other.context().close();
   });
 });

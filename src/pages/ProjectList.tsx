@@ -1,0 +1,69 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { ApiError, api } from "../api";
+import { Link } from "../Link";
+import { normalizeProjectName, projectNameError } from "../project";
+import { navigate, projectPath } from "../router";
+import type { Project } from "../types";
+
+interface Props {
+  projects: Project[];
+  onCreate: (project: Project) => void;
+}
+
+export function ProjectList({ projects, onCreate }: Props) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    document.title = "memori";
+  }, []);
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    const invalid = projectNameError(normalizeProjectName(name));
+    setError(invalid ?? "");
+    if (invalid) return;
+    setCreating(true);
+    try {
+      const project = await api.createProject(name);
+      onCreate(project);
+      await navigate(projectPath(project.name));
+    } catch (e) {
+      setError(e instanceof ApiError && e.status < 500 ? e.message : "作れませんでした");
+      setCreating(false);
+    }
+  };
+
+  return (
+    <main className="wide">
+      {projects.length > 0 ? (
+        <ul className="projects" aria-label="プロジェクト">
+          {projects.map((p) => (
+            <li key={p.name}>
+              <Link href={projectPath(p.name)}>{p.name}</Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>ページは、プロジェクトというまとまりに分けて書きます。最初の1つを作ってください。</p>
+      )}
+      <form className="new-project" onSubmit={create}>
+        <label htmlFor="project-name">新しいプロジェクト</label>
+        <div>
+          <input
+            id="project-name"
+            placeholder="名前(URL にも使われます)"
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button type="submit" disabled={creating}>
+            作る
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </main>
+  );
+}

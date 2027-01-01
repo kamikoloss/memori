@@ -1,5 +1,9 @@
 /** ブラウザと Worker の間でやりとりするデータ */
 
+export interface Project {
+  name: string;
+}
+
 export interface PageCard {
   id: string;
   title: string;

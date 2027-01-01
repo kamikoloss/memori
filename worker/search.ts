@@ -9,14 +9,14 @@ const MAX_INDEXED_PAGES = 50;
  * そこで、前の検索より後に変わったページだけを、検索の直前にまとめて索引に入れる。
  * 1回で入れる量には上限があり、残りがあれば true を返す。
  */
-async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
+async function updateIndex(db: D1Database, projectId: string): Promise<boolean> {
   const { results: stale } = await db
     .prepare(
       `SELECT p.id FROM pages p LEFT JOIN page_search_state s ON s.page_id = p.id
-       WHERE p.user_id = ?1 AND s.version IS NOT p.version
+       WHERE p.project_id = ?1 AND s.version IS NOT p.version
        ORDER BY p.updated_at DESC, p.id DESC LIMIT ${MAX_INDEXED_PAGES + 1}`,
     )
-    .bind(userId)
+    .bind(projectId)
     .all<{ id: string }>();
   if (!stale.length) return false;
 
@@ -27,11 +27,11 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
          SELECT id, title, substr(text, 1, ${MAX_INDEXED_LENGTH}) AS text, version, updated_at,
            row_number() OVER newest AS n,
            sum(min(length(text), ${MAX_INDEXED_LENGTH})) OVER newest AS total
-         FROM pages WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+         FROM pages WHERE project_id = ?1 AND id IN (SELECT value FROM json_each(?2))
          WINDOW newest AS (ORDER BY updated_at DESC, id DESC)
        ) WHERE n = 1 OR total <= ${MAX_INDEXED_LENGTH}`,
     )
-    .bind(userId, JSON.stringify(stale.slice(0, MAX_INDEXED_PAGES).map((p) => p.id)))
+    .bind(projectId, JSON.stringify(stale.slice(0, MAX_INDEXED_PAGES).map((p) => p.id)))
     .all<{ id: string; title: string; text: string; version: number }>();
 
   // 読んでから書くまでに、ページが変わった分や、並行する検索が先に入れた分は書かない
@@ -50,8 +50,8 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
           .bind(id),
         db
           .prepare(
-            `INSERT OR REPLACE INTO page_search (rowid, user_id, title, body)
-             SELECT s.id, p.user_id, ?3, ?4 ${CURRENT}`,
+            `INSERT OR REPLACE INTO page_search (rowid, project_id, title, body)
+             SELECT s.id, p.project_id, ?3, ?4 ${CURRENT}`,
           )
           .bind(id, version, toIndex(title), toIndex(body)),
         db
@@ -66,27 +66,27 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
   return pages.length < stale.length;
 }
 
-/** 自分のページを探す。タイトルに含むものを先に、それぞれ新しい順に返す */
+/** プロジェクトの中のページを探す。タイトルに含むものを先に、それぞれ新しい順に返す */
 export async function searchPages(
   db: D1Database,
-  userId: string,
+  projectId: string,
   query: string,
 ): Promise<SearchResponse> {
-  const match = toMatch(userId, query);
+  const match = toMatch(projectId, query);
   if (!match) return { pages: [], more: false, indexing: false };
-  const indexing = await updateIndex(db, userId);
-  // 索引の user_id でほかの人の分を読まずに済ませ、pages の user_id で確実に絞る
+  const indexing = await updateIndex(db, projectId);
+  // 索引の project_id でほかのプロジェクトの分を読まずに済ませ、pages の project_id で確実に絞る
   const { results } = await db
     .prepare(
       `SELECT p.id, p.title, p.excerpt, p.updated_at AS updatedAt
        FROM page_search
        JOIN page_search_state s ON s.id = page_search.rowid
        JOIN pages p ON p.id = s.page_id
-       WHERE page_search MATCH ?1 AND p.user_id = ?2
+       WHERE page_search MATCH ?1 AND p.project_id = ?2
        ORDER BY bm25(page_search, 0, 1, 0) < 0 DESC, p.updated_at DESC, p.id DESC
        LIMIT ${MAX_RESULTS + 1}`,
     )
-    .bind(match, userId)
+    .bind(match, projectId)
     .all<PageCard>();
   return { pages: results.slice(0, MAX_RESULTS), more: results.length > MAX_RESULTS, indexing };
 }

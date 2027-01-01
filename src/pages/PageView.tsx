@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { Editor } from "../editor/Editor";
-import { navigate, pagePath, replacePath, setLeaveGuard } from "../router";
+import { navigate, pagePath, projectPath, replacePath, setLeaveGuard } from "../router";
 import { extractLinks, titleOf } from "../syntax";
 import type { Page, PageResponse, Related } from "../types";
 import { Cards } from "./Cards";
@@ -20,6 +20,7 @@ const newPage = (text: string): Page => ({
 });
 
 interface Props {
+  project: string;
   /** null なら新しいページ */
   title: string | null;
   /** 新しいページに最初から入れておく内容 */
@@ -31,7 +32,7 @@ interface Loaded {
   related: Related;
 }
 
-export function PageView({ title, initialText = "" }: Props) {
+export function PageView({ project, title, initialText = "" }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(() =>
     title === null ? { page: newPage(""), related: NO_RELATED } : null,
   );
@@ -45,18 +46,18 @@ export function PageView({ title, initialText = "" }: Props) {
     async (target: string) => {
       setFailed(false);
       try {
-        show(await api.getPage(target), target);
+        show(await api.getPage(project, target), target);
       } catch {
         setFailed(true);
       }
     },
-    [show],
+    [project, show],
   );
 
   useEffect(() => {
-    loadTitles();
+    loadTitles(project);
     if (title !== null) void load(title);
-  }, [title, load]);
+  }, [project, title, load]);
 
   if (failed) {
     return (
@@ -76,6 +77,7 @@ export function PageView({ title, initialText = "" }: Props) {
     <PageEditor
       key={`${page.id}:${page.version}`}
       {...loaded}
+      project={project}
       initialText={page.version === 0 && initialText ? initialText : page.text}
       onReload={show}
     />
@@ -92,11 +94,18 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 };
 
 interface EditorProps extends Loaded {
+  project: string;
   initialText: string;
   onReload: (res: PageResponse, fallbackTitle: string) => void;
 }
 
-function PageEditor({ page, related: initialRelated, initialText, onReload }: EditorProps) {
+function PageEditor({
+  project,
+  page,
+  related: initialRelated,
+  initialText,
+  onReload,
+}: EditorProps) {
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [related, setRelated] = useState(initialRelated);
   const [exists, setExists] = useState(page.version > 0);
@@ -104,21 +113,21 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
   const savedTitle = useRef(page.title);
 
   useEffect(() => {
-    document.title = page.title ? `${page.title} - memori` : "memori";
+    document.title = `${page.title || "新しいページ"} - ${project}`;
     const saver = new PageSaver({
       page,
-      save: api.savePage,
+      save: (id, body) => api.savePage(project, id, body),
       onStatus: setStatus,
       onSaved: (text, result) => {
         const title = titleOf(text);
         setExists(true);
         if (result.related) setRelated(result.related);
         // 変更前のタイトルを補完の候補に残さない
-        if (title !== savedTitle.current) removeTitle(savedTitle.current);
-        addTitles([...extractLinks(text.split("\n")), title]);
+        if (title !== savedTitle.current) removeTitle(project, savedTitle.current);
+        addTitles(project, [...extractLinks(text.split("\n")), title]);
         savedTitle.current = title;
-        document.title = `${title} - memori`;
-        replacePath(pagePath(title));
+        document.title = `${title} - ${project}`;
+        replacePath(pagePath(project, title));
       },
     });
     saverRef.current = saver;
@@ -138,7 +147,7 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
       }
       // 別の端末で更新されていたら、編集を始める前に読み直す
       if (saver.dirty || saver.savedVersion === 0) return;
-      const res = await api.getPage(savedTitle.current).catch(() => null);
+      const res = await api.getPage(project, savedTitle.current).catch(() => null);
       if (saverRef.current !== saver || saver.dirty) return;
       if (res?.page?.id === page.id && res.page.version > saver.savedVersion) {
         onReload(res, savedTitle.current);
@@ -153,14 +162,14 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
       removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [page, initialText, onReload]);
+  }, [project, page, initialText, onReload]);
 
   const remove = async () => {
     const saver = saverRef.current;
     if (!saver || !confirm(`「${savedTitle.current}」を削除しますか? 元に戻せません。`)) return;
     try {
       await saver.flush();
-      await api.deletePage(page.id);
+      await api.deletePage(project, page.id);
     } catch {
       alert("削除できませんでした。");
       return;
@@ -168,13 +177,13 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
     saver.dispose();
     // 削除したページの未保存分は確認せずに捨てる
     setLeaveGuard(async () => true);
-    await navigate("/");
+    await navigate(projectPath(project));
   };
 
   const reload = async () => {
     // 相手がタイトルも変えているかもしれないので、競合した内容のタイトルで探す
     const title = saverRef.current?.remote?.title ?? savedTitle.current;
-    const res = await api.getPage(title).catch(() => null);
+    const res = await api.getPage(project, title).catch(() => null);
     if (res) onReload(res, title);
   };
 
@@ -196,10 +205,10 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
         onChange={(text, titleEditing) => saverRef.current?.change(text, titleEditing)}
         onTitleEditing={(titleEditing) => saverRef.current?.setTitleEditing(titleEditing)}
         onOpenPage={(title, newTab) => {
-          if (newTab) window.open(pagePath(title), "_blank");
-          else void navigate(pagePath(title));
+          if (newTab) window.open(pagePath(project, title), "_blank");
+          else void navigate(pagePath(project, title));
         }}
-        getTitles={getTitles}
+        getTitles={() => getTitles(project)}
       />
       <footer className="page-footer">
         <span role="status">{STATUS_TEXT[status]}</span>
@@ -212,7 +221,7 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
       {related.direct.length > 0 && (
         <section aria-label="関連ページ">
           <h2>関連ページ</h2>
-          <Cards pages={related.direct} />
+          <Cards project={project} pages={related.direct} />
         </section>
       )}
       {related.hops.map((hop) => (
@@ -220,7 +229,7 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
           <h2>
             <span className="hop">{hop.title}</span> でつながるページ
           </h2>
-          <Cards pages={hop.pages} />
+          <Cards project={project} pages={hop.pages} />
         </section>
       ))}
     </main>
