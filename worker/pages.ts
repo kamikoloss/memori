@@ -5,10 +5,12 @@ import {
   isLinkable,
   renameLinks,
   titleKey,
+  titleLinks,
   titleOf,
 } from "../src/syntax.ts";
 import {
   MAX_TEXT_LENGTH,
+  MAX_TITLE_LENGTH,
   type Page,
   type PageCard,
   type PageListResponse,
@@ -103,9 +105,10 @@ async function findRelated(
          JOIN links other ON other.target_key = mine.target_key AND other.page_id <> mine.page_id
          JOIN pages p ON p.id = other.page_id
          WHERE mine.page_id = ?1 AND p.project_id = ?2 AND p.title_key <> mine.target_key
+           AND mine.target_key <> ?3
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
-      .bind(id, projectId),
+      .bind(id, projectId, key),
   ]);
 
   const direct = new Map<string, PageCard>();
@@ -124,11 +127,16 @@ export async function getPageByTitle(
   projectId: string,
   title: string,
 ): Promise<PageResponse> {
-  const key = titleKey(title);
+  // タイトルに [ ] を付けたまま探されたら、外した名前のページを開く
+  const plain = titleOf(title);
   const row = await db
-    .prepare(`SELECT ${FULL} FROM pages WHERE project_id = ?1 AND title_key = ?2`)
-    .bind(projectId, key)
+    .prepare(
+      `SELECT ${FULL} FROM pages WHERE project_id = ?1 AND title_key IN (?2, ?3)
+       ORDER BY title_key = ?2 DESC LIMIT 1`,
+    )
+    .bind(projectId, titleKey(title), titleKey(plain))
     .first<PageRow>();
+  const key = titleKey(row?.title ?? plain);
   return {
     page: row && toPage(row),
     related: await findRelated(db, projectId, row?.id ?? null, key),
@@ -150,13 +158,19 @@ const findRow = (db: D1Database, projectId: string, id: string) =>
     .bind(id, projectId)
     .first<PageRow>();
 
-/** タイトルの変更に伴ってリンク元を書き換えるたびに、そのページの ID を onRelink に渡す */
+/**
+ * リンク元を書き換えるたびに呼ぶ。renamed は、タイトルの中のリンクが書き換わって名前も変わったページ。
+ * そのページへのリンクも書き換えが要る。D1 のクエリ数の上限があるので、続きはそのページの部屋で行う
+ */
+type OnRelink = (ids: string[], renamed: string[]) => Promise<void>;
+
+/** タイトルを変えたら、リンク元も書き換える */
 export async function savePage(
   db: D1Database,
   projectId: string,
   id: string,
   { text, baseVersion, titleEditing = false }: SaveRequest,
-  onRelink: (ids: string[]) => Promise<void>,
+  onRelink: OnRelink,
 ): Promise<SaveResponse> {
   const title = titleOf(text);
   const key = titleKey(title);
@@ -173,7 +187,7 @@ export async function savePage(
   if (current && current.text === text) {
     const { version, updatedAt } = current;
     if (titleEditing || toPage(current).linksSettled) return { ok: true, version, updatedAt };
-    const more = await settleLinks(db, projectId, id, title, current.linkTitles, onRelink);
+    const more = await settleLinks(db, projectId, id, text, current.linkTitles, onRelink);
     return { ok: true, version, updatedAt, more, related: await findRelated(db, projectId, id, key) };
   }
   if ((current?.version ?? 0) !== baseVersion) return conflict(current);
@@ -221,7 +235,7 @@ export async function savePage(
   const linksChanged = await updateLinks(db, id, text);
   // ここから先で失敗しても、同じ内容の再送で続きができる
   const settling = !titleEditing && linkTitles !== JSON.stringify([title]);
-  const more = settling && (await settleLinks(db, projectId, id, title, linkTitles, onRelink));
+  const more = settling && (await settleLinks(db, projectId, id, text, linkTitles, onRelink));
   // タイトルの入力中は、まだ書き換えていないリンク元が関連ページから消えて見えるので返さない
   const related =
     linksChanged || settling || (!current && !titleEditing)
@@ -232,7 +246,7 @@ export async function savePage(
 
 /** 1回のリクエストで書き換えるリンク元は RELINK_PAGES * RELINK_ROUNDS 件まで(D1 のクエリ数の上限) */
 const RELINK_PAGES = 40;
-const RELINK_ROUNDS = 8;
+const RELINK_ROUNDS = 7;
 /** まとめて渡す JSON の文字数の目安。D1 の1つの値は 2MB まで */
 const RELINK_CHARS = 600_000;
 
@@ -245,10 +259,11 @@ async function settleLinks(
   db: D1Database,
   projectId: string,
   id: string,
-  title: string,
+  ownText: string,
   linkTitles: string,
-  onRelink: (ids: string[]) => Promise<void>,
+  onRelink: OnRelink,
 ): Promise<boolean> {
+  const title = titleOf(ownText);
   // リンクにできないタイトルの間は待ち、次にタイトルが変わったときに書き換える
   if (!isLinkable(title)) return false;
 
@@ -278,6 +293,7 @@ async function settleLinks(
     old = old.filter((t) => !taken.has(titleKey(t)));
   }
   const keys = new Set(old.map(titleKey));
+  const ownLinks = titleLinks(ownText.split("\n", 1)[0]!).map((link) => titleKey(link.title));
 
   let after = "";
   let changed = 0;
@@ -296,23 +312,36 @@ async function settleLinks(
       .all<Pick<Page, "id" | "version" | "text">>();
     if (round === 0 && results.length && !(await store([...old, title]))) return true;
 
-    const groups: [id: string, version: number, text: string, excerpt: string][][] = [];
+    const renamed = await renameTitles(db, projectId, results, keys, title, ownLinks);
+    const groups: Relinked[][] = [];
     let chars = Infinity;
     for (const page of results) {
-      const text = renameLinks(page.text, keys, title);
+      const newTitle = renamed.get(page.id);
+      const keepTitle = newTitle === undefined;
+      const text = renameLinks(page.text, keys, title, keepTitle);
       if (text === page.text || text.length > MAX_TEXT_LENGTH) continue;
       if (chars + text.length > RELINK_CHARS) {
         groups.push([]);
         chars = 0;
       }
       chars += text.length;
-      groups.at(-1)!.push([page.id, page.version, text, excerptOf(text)]);
+      // 1行目に前の名前へのリンクが残るなら、links にも残す
+      const keepsLink = titleLinks(text.split("\n", 1)[0]!).some((l) => keys.has(titleKey(l.title)));
+      groups.at(-1)!.push([
+        page.id,
+        page.version,
+        text,
+        excerptOf(text),
+        newTitle ?? null,
+        keepTitle ? null : titleKey(newTitle),
+        keepsLink ? 1 : 0,
+      ]);
     }
     for (const group of groups) {
       const ids = await relinkPages(db, group, keys, title);
       changed += ids.length;
       if (ids.length < group.length) missed = true;
-      if (ids.length) await onRelink(ids);
+      if (ids.length) await onRelink(ids, ids.filter((relinked) => renamed.has(relinked)));
     }
     if (results.length < RELINK_PAGES) break;
     after = results.at(-1)!.id;
@@ -322,25 +351,76 @@ async function settleLinks(
   return false;
 }
 
+type Relinked = [
+  id: string,
+  version: number,
+  text: string,
+  excerpt: string,
+  title: string | null,
+  key: string | null,
+  keepsLink: 0 | 1,
+];
+
+/**
+ * タイトルの中のリンクも書き換えるページと、その新しい名前。
+ * 名前がほかのページと重なる、長すぎる、互いのタイトルにリンクしていて終わらなくなる場合は含めない
+ */
+async function renameTitles(
+  db: D1Database,
+  projectId: string,
+  pages: Pick<Page, "id" | "text">[],
+  keys: ReadonlySet<string>,
+  title: string,
+  ownLinks: string[],
+): Promise<Map<string, string>> {
+  const renamed = new Map<string, string>();
+  const byKey = new Map<string, string>();
+  for (const { id, text } of pages) {
+    const line = text.split("\n", 1)[0]!;
+    const newLine = renameLinks(line, keys, title);
+    if (newLine === line) continue;
+    const newTitle = titleOf(newLine);
+    const key = titleKey(newTitle);
+    const oldKey = titleKey(titleOf(line));
+    if (newTitle.length > MAX_TITLE_LENGTH || byKey.has(key)) continue;
+    if (ownLinks.some((link) => link.includes(oldKey))) continue;
+    renamed.set(id, newTitle);
+    byKey.set(key, id);
+  }
+  if (!renamed.size) return renamed;
+  const { results } = await db
+    .prepare(
+      `SELECT id, title_key AS key FROM pages WHERE project_id = ?1
+       AND title_key IN (SELECT value FROM json_each(?2))`,
+    )
+    .bind(projectId, JSON.stringify([...byKey.keys()]))
+    .all<{ id: string; key: string }>();
+  for (const { id, key } of results) {
+    const wanted = byKey.get(key)!;
+    if (wanted !== id) renamed.delete(wanted);
+  }
+  return renamed;
+}
+
 /**
  * 読み取ったあとに保存されたページは飛ばし、書き換えたページの ID を返す。
  * 本人の編集ではないので updated_at は変えない(一覧の順番が保たれ、索引への書き込みも減る)。
  */
 async function relinkPages(
   db: D1Database,
-  pages: [id: string, version: number, text: string, excerpt: string][],
+  pages: Relinked[],
   keys: Set<string>,
   title: string,
 ): Promise<string[]> {
   const json = JSON.stringify(pages);
-  const targets = JSON.stringify(pages.map(([id, version]) => [id, version]));
+  const targets = JSON.stringify(pages.map(([id, version, , , , , keepsLink]) => [id, version, keepsLink]));
   // version が変わる前に links を直す。batch は1つのトランザクションになる
   const fresh = `FROM json_each(?1) j
     JOIN pages p ON p.id = j.value ->> 0 AND p.version = j.value ->> 1`;
-  const [, , updated] = await db.batch<{ id: string }>([
+  const statements = [
     db
       .prepare(
-        `DELETE FROM links WHERE page_id IN (SELECT p.id ${fresh})
+        `DELETE FROM links WHERE page_id IN (SELECT p.id ${fresh} WHERE NOT j.value ->> 2)
          AND target_key IN (SELECT value FROM json_each(?2))`,
       )
       .bind(targets, JSON.stringify([...keys])),
@@ -352,14 +432,22 @@ async function relinkPages(
       .bind(targets, titleKey(title), title),
     db
       .prepare(
-        `UPDATE pages SET text = j.value ->> 2, excerpt = j.value ->> 3, version = version + 1
+        `UPDATE pages SET text = j.value ->> 2, excerpt = j.value ->> 3, version = version + 1,
+           title = coalesce(j.value ->> 4, title), title_key = coalesce(j.value ->> 5, title_key)
          FROM json_each(?1) j
          WHERE pages.id = j.value ->> 0 AND pages.version = j.value ->> 1
          RETURNING pages.id`,
       )
       .bind(json),
-  ]);
-  return updated!.results.map((row) => row.id);
+  ];
+  try {
+    const [, , updated] = await db.batch<{ id: string }>(statements);
+    return updated!.results.map((row) => row.id);
+  } catch (e) {
+    // 確かめたあとに、同じ名前のページができた。1つも書き換えていないので、読み直してやり直す
+    if (isDuplicate(e)) return [];
+    throw e;
+  }
 }
 
 /** D1 の書き込み行数を抑えるため、増減したリンクだけを書き換える */

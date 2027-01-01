@@ -7,7 +7,15 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import { classifyLines, type InlineNode, type LineInfo, parseInline } from "../syntax";
+import {
+  classifyLines,
+  type InlineNode,
+  type LineInfo,
+  parseInline,
+  titleKey,
+  titleLinks,
+  titleOf,
+} from "../syntax";
 import { imageSize, rememberSize } from "./imageSize";
 
 const refresh = StateEffect.define<null>();
@@ -19,6 +27,12 @@ const lineInfos = StateField.define<LineInfo[]>({
 
 export function lineInfoAt(state: EditorState, lineNumber: number): LineInfo {
   return state.field(lineInfos)[lineNumber - 1]!;
+}
+
+/** ページへのリンクが働く行か */
+export function linksWorkAt(state: EditorState, lineNumber: number): boolean {
+  const { kind } = lineInfoAt(state, lineNumber);
+  return kind === "title" || kind === "text" || kind === "quote";
 }
 
 class ImageWidget extends WidgetType {
@@ -138,6 +152,19 @@ function decorateInline(
   }
 }
 
+/** タイトルの行で働く記法はリンクだけ。タイトル全体が自分へのリンクなら、ただの文字として見せる */
+function decorateTitle(text: string, raw: boolean, out: Range<Decoration>[]) {
+  const own = titleKey(titleOf(text));
+  for (const link of titleLinks(text)) {
+    if (titleKey(link.title) !== own) {
+      decorateInline([link], raw, -1, out);
+      continue;
+    }
+    const bracket = raw ? syntaxMark : hidden;
+    out.push(bracket.range(link.from, link.from + 1), bracket.range(link.to - 1, link.to));
+  }
+}
+
 function buildDecorations(view: EditorView, head: number): DecorationSet {
   const { state } = view;
   // 記法をそのまま表示する行
@@ -165,6 +192,7 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
         const mark = bullet ? marks.bullet : marks.indent[i % 2]!;
         out.push(mark.range(line.from + i, line.from + i + 1));
       }
+      if (kind === "title") decorateTitle(line.text, raw, out);
       if (kind === "text" || kind === "quote") {
         const bodyFrom = line.from + indent;
         if (kind === "quote" && !raw) out.push(hidden.range(bodyFrom, bodyFrom + 1));

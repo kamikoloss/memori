@@ -45,11 +45,20 @@ test("Ctrl+K で選んだ文字をリンクにする。押しっぱなしでも1
   await expectSaved(page, "[買い物]");
 });
 
-test("タイトルの行では何もしない", async ({ page }) => {
+test("タイトルの文字もリンクにできる。URL は囲まない", async ({ page }) => {
   await open(page, "本文");
   await line(page, 0).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowRight");
   await page.keyboard.press("Control+k");
-  await expect(line(page, 0)).toHaveText(title);
+  await expect(line(page, 0)).toHaveText(title.replace("題", "[題]"));
+  await expect.poll(() => fetchText(page, title)).toBe(`${title.replace("題", "[題]")}\n本文`);
+
+  await page.keyboard.press("End");
+  await page.keyboard.type(" https://example.com");
+  for (let i = 0; i < 19; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+k");
+  await expect(line(page, 0)).toHaveText(`${title.replace("題", "[題]")} https://example.com`);
 });
 
 test("マウスの画面ではボタンを出さない", async ({ page }) => {
@@ -64,11 +73,11 @@ test.describe("スマホ", () => {
 
   const button = (page: Page) => page.getByRole("button", { name: "リンクにする" });
 
-  test("本文に入力している間だけボタンが出て、リンクにできる", async ({ page }) => {
+  test("入力している間だけボタンが出て、リンクにできる", async ({ page }) => {
     await open(page, "買い物");
     await expect(button(page)).toBeHidden();
     await line(page, 0).tap();
-    await expect(button(page)).toBeHidden();
+    await expect(button(page)).toBeVisible();
     await line(page, 1).tap();
     await expect(button(page)).toBeInViewport({ ratio: 1 });
     const box = (await button(page).boundingBox())!;

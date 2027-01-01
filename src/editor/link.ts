@@ -1,15 +1,18 @@
 import { startCompletion } from "@codemirror/autocomplete";
 import { type EditorState, type Extension, Prec } from "@codemirror/state";
 import { type Command, EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { linkEdit } from "../syntax";
-import { lineInfoAt } from "./decorations";
+import { isLinkable, linkEdit } from "../syntax";
+import { linksWorkAt } from "./decorations";
 
 /** カーソルのある行に、リンクを書けるか */
 function canLink(state: EditorState): boolean {
   const { from, to } = state.selection.main;
   const line = state.doc.lineAt(from);
-  const { kind } = lineInfoAt(state, line.number);
-  return to <= line.to && (kind === "text" || kind === "quote");
+  if (to > line.to) return false;
+  // タイトルでは、URL を囲んでもリンクにならない
+  const selected = state.sliceDoc(from, to).trim();
+  if (line.number === 1 && selected && !isLinkable(selected)) return false;
+  return linksWorkAt(state, line.number);
 }
 
 /** 選んだ文字をリンクにする。選んでいなければ [ ] を入れ、もう一度呼ぶと ] の後ろへ抜ける */
