@@ -27,21 +27,21 @@ it("長すぎる本文は途中まで入れる", () => {
 });
 
 it("検索式は、続けて並ぶ語として探す", () => {
-  expect(toMatch("u", "全文検索")).toBe('user_id : "u" AND {title body} : ("全文 文検 検索")');
+  expect(toMatch("u", "全文検索")).toBe('project_id : "u" AND {title body} : ("全文 文検 検索")');
 });
 
 it("1文字は前方一致で探す", () => {
-  expect(toMatch("u", "索")).toBe('user_id : "u" AND {title body} : ("索"*)');
+  expect(toMatch("u", "索")).toBe('project_id : "u" AND {title body} : ("索"*)');
 });
 
 it("空白で区切った言葉は、すべて含むものに絞る", () => {
   expect(toMatch("u", "牛乳　卵 牛乳")).toBe(
-    'user_id : "u" AND {title body} : ("牛乳" AND "卵"*)',
+    'project_id : "u" AND {title body} : ("牛乳" AND "卵"*)',
   );
 });
 
 it("検索式の記号は、ただの文字として扱う", () => {
-  expect(toMatch("u", '"*')).toBe('user_id : "u" AND {title body} : ("""*")');
+  expect(toMatch("u", '"*')).toBe('project_id : "u" AND {title body} : ("""*")');
 });
 
 it("探せる文字が無ければ null", () => {

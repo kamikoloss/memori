@@ -57,14 +57,21 @@ export function useLocation(): Location {
   );
 }
 
-export const pagePath = (title: string) => `/p/${encodeURIComponent(title)}`;
+export const projectPath = (project: string) => `/${encodeURIComponent(project)}`;
+export const newPagePath = (project: string) => `${projectPath(project)}?new`;
+export const samplePath = (project: string) => `${projectPath(project)}?sample`;
+export const pagePath = (project: string, title: string) =>
+  `${projectPath(project)}/${encodeURIComponent(title)}`;
 
-export function titleFromPath(path: string): string | null {
-  const m = /^\/p\/([^?]+)/.exec(path);
-  if (!m) return null;
-  try {
-    return decodeURIComponent(m[1]!).trim() || null;
-  } catch {
-    return null;
-  }
+/** `/プロジェクト名/ページ名` を読む。無い部分は null */
+export function parsePath(path: string): { project: string | null; title: string | null } {
+  const [, project, title] = /^\/([^/?]*)(?:\/([^?]+))?/.exec(path) ?? [];
+  const decode = (s = "") => {
+    try {
+      return decodeURIComponent(s).trim() || null;
+    } catch {
+      return null;
+    }
+  };
+  return { project: decode(project), title: decode(title) };
 }

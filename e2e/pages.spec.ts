@@ -1,15 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
-import { createPage, fetchText, line, pagePath, test, unique } from "./helpers";
+import {
+  api,
+  createPage,
+  fetchText,
+  line,
+  pagePath,
+  projectPath,
+  test,
+  unique,
+} from "./helpers";
 
 test("新しいページを書くと保存され、一覧から開き直せる", async ({ page }) => {
   const title = unique("買い物");
-  await page.goto("/new");
+  await page.goto(`${projectPath()}?new`);
   await page.locator(".cm-content").click();
   await page.keyboard.type(`${title}\n`);
   await page.keyboard.type("[* 牛乳] を買う");
   // 保存を待たずに移動しても失われない
-  await page.getByRole("link", { name: "[memori]" }).click();
+  await page.getByRole("link", { name: projectPath().slice(1) }).click();
   const card = page.getByRole("link", { name: title });
   await expect(card).toContainText("牛乳 を買う");
   await card.click();
@@ -63,7 +72,7 @@ test("タイトルを変えると URL も変わり、同じページのまま保
 test("同じタイトルのページは保存せず、知らせる", async ({ page }) => {
   const title = unique("重複");
   await createPage(page.request, `${title}\n元の内容`);
-  await page.goto("/new");
+  await page.goto(`${projectPath()}?new`);
   await page.locator(".cm-content").click();
   await page.keyboard.type(title);
   await expect(page.getByRole("status")).toContainText("同じタイトル");
@@ -73,7 +82,7 @@ test("同じタイトルのページは保存せず、知らせる", async ({ pa
 test("別の場所で更新されていたら、どちらを残すか選べる", async ({ page }) => {
   const title = unique("競合");
   const id = await createPage(page.request, `${title}\n最初`);
-  const url = `/api/pages/${id}`;
+  const url = api(`/pages/${id}`);
   await page.goto(pagePath(title));
   await expect(line(page, 1)).toHaveText("最初");
   await page.request.put(url, { data: { text: `${title}\n他から1`, baseVersion: 1 } });
@@ -110,18 +119,18 @@ test("ページを削除できる", async ({ page }) => {
   await page.goto(pagePath(title));
   page.on("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "ページを削除" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(projectPath());
   expect(await fetchText(page, title)).toBeUndefined();
 });
 
 test("API は不正な入力を断る", async ({ page }) => {
   const { request } = page;
-  const put = (id: string, data: unknown) => request.put(`/api/pages/${id}`, { data });
+  const put = (id: string, data: unknown) => request.put(api(`/pages/${id}`), { data });
   const id = randomUUID();
   expect((await put("x", { text: "a", baseVersion: 0 })).status()).toBe(400);
   expect((await put(id, { text: "\n本文", baseVersion: 0 })).status()).toBe(400);
   expect((await put(id, { text: "a", baseVersion: -1 })).status()).toBe(400);
   expect((await put(id, { text: "a".repeat(201), baseVersion: 0 })).status()).toBe(400);
-  expect((await request.get("/api/page")).status()).toBe(400);
+  expect((await request.get(api("/page"))).status()).toBe(400);
   expect((await request.get("/api/nothing")).status()).toBe(404);
 });

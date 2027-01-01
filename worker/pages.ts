@@ -38,17 +38,17 @@ const toCard = ({ id, title, excerpt, updatedAt }: PageCard): PageCard => ({
 
 export async function listPages(
   db: D1Database,
-  userId: string,
+  projectId: string,
   cursor?: string,
 ): Promise<PageListResponse> {
   const [time = "", id = ""] = cursor?.split("_") ?? [];
   const after = cursor ? "AND (p.updated_at, p.id) < (?2, ?3)" : "";
   const statement = db.prepare(
-    `SELECT ${CARD} FROM pages p WHERE p.user_id = ?1 ${after}
+    `SELECT ${CARD} FROM pages p WHERE p.project_id = ?1 ${after}
      ORDER BY p.updated_at DESC, p.id DESC LIMIT ${PAGE_SIZE + 1}`,
   );
   const { results } = await (
-    cursor ? statement.bind(userId, Number(time), id) : statement.bind(userId)
+    cursor ? statement.bind(projectId, Number(time), id) : statement.bind(projectId)
   ).all<PageCard>();
   const pages = results.slice(0, PAGE_SIZE);
   const last = pages.at(-1);
@@ -59,24 +59,24 @@ export async function listPages(
 }
 
 /** リンク補完に使うタイトル。まだページのないリンク先も含む */
-export async function listTitles(db: D1Database, userId: string): Promise<string[]> {
+export async function listTitles(db: D1Database, projectId: string): Promise<string[]> {
   const { results } = await db
     .prepare(
-      `SELECT title FROM pages WHERE user_id = ?1
+      `SELECT title FROM pages WHERE project_id = ?1
        UNION ALL
        SELECT min(l.target_title) FROM pages p JOIN links l ON l.page_id = p.id
-       WHERE p.user_id = ?1
-         AND l.target_key NOT IN (SELECT title_key FROM pages WHERE user_id = ?1)
+       WHERE p.project_id = ?1
+         AND l.target_key NOT IN (SELECT title_key FROM pages WHERE project_id = ?1)
        GROUP BY l.target_key`,
     )
-    .bind(userId)
+    .bind(projectId)
     .all<{ title: string }>();
   return results.map((r) => r.title);
 }
 
 async function findRelated(
   db: D1Database,
-  userId: string,
+  projectId: string,
   id: string | null,
   key: string,
 ): Promise<Related> {
@@ -84,26 +84,26 @@ async function findRelated(
     db
       .prepare(
         `SELECT ${CARD} FROM links l JOIN pages p ON p.title_key = l.target_key
-         WHERE l.page_id = ?1 AND p.user_id = ?2 AND p.id <> ?1`,
+         WHERE l.page_id = ?1 AND p.project_id = ?2 AND p.id <> ?1`,
       )
-      .bind(id, userId),
+      .bind(id, projectId),
     db
       .prepare(
         `SELECT ${CARD} FROM links l JOIN pages p ON p.id = l.page_id
-         WHERE l.target_key = ?1 AND p.user_id = ?2 AND p.id IS NOT ?3
+         WHERE l.target_key = ?1 AND p.project_id = ?2 AND p.id IS NOT ?3
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
-      .bind(key, userId, id),
+      .bind(key, projectId, id),
     db
       .prepare(
         `SELECT ${CARD}, mine.target_key AS hop, mine.target_title AS hopTitle
          FROM links mine
          JOIN links other ON other.target_key = mine.target_key AND other.page_id <> mine.page_id
          JOIN pages p ON p.id = other.page_id
-         WHERE mine.page_id = ?1 AND p.user_id = ?2 AND p.title_key <> mine.target_key
+         WHERE mine.page_id = ?1 AND p.project_id = ?2 AND p.title_key <> mine.target_key
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
-      .bind(id, userId),
+      .bind(id, projectId),
   ]);
 
   const direct = new Map<string, PageCard>();
@@ -119,17 +119,17 @@ async function findRelated(
 
 export async function getPageByTitle(
   db: D1Database,
-  userId: string,
+  projectId: string,
   title: string,
 ): Promise<PageResponse> {
   const key = titleKey(title);
   const row = await db
-    .prepare(`SELECT ${FULL} FROM pages WHERE user_id = ?1 AND title_key = ?2`)
-    .bind(userId, key)
+    .prepare(`SELECT ${FULL} FROM pages WHERE project_id = ?1 AND title_key = ?2`)
+    .bind(projectId, key)
     .first<PageRow>();
   return {
     page: row && toPage(row),
-    related: await findRelated(db, userId, row?.id ?? null, key),
+    related: await findRelated(db, projectId, row?.id ?? null, key),
   };
 }
 
@@ -138,7 +138,7 @@ const isDuplicate = (e: unknown) =>
 
 export async function savePage(
   db: D1Database,
-  userId: string,
+  projectId: string,
   id: string,
   { text, baseVersion, titleEditing = false }: SaveRequest,
 ): Promise<SaveResponse> {
@@ -148,8 +148,8 @@ export async function savePage(
 
   const find = () =>
     db
-      .prepare(`SELECT ${FULL} FROM pages WHERE id = ?1 AND user_id = ?2`)
-      .bind(id, userId)
+      .prepare(`SELECT ${FULL} FROM pages WHERE id = ?1 AND project_id = ?2`)
+      .bind(id, projectId)
       .first<PageRow>();
   const conflict = (page: PageRow | null): SaveResponse => ({
     ok: false,
@@ -161,8 +161,8 @@ export async function savePage(
   if (current && current.text === text) {
     const { version, updatedAt } = current;
     if (titleEditing || toPage(current).linksSettled) return { ok: true, version, updatedAt };
-    const more = await settleLinks(db, userId, id, title, current.linkTitles);
-    return { ok: true, version, updatedAt, more, related: await findRelated(db, userId, id, key) };
+    const more = await settleLinks(db, projectId, id, title, current.linkTitles);
+    return { ok: true, version, updatedAt, more, related: await findRelated(db, projectId, id, key) };
   }
   if ((current?.version ?? 0) !== baseVersion) return conflict(current);
 
@@ -181,12 +181,12 @@ export async function savePage(
       : await db
           .prepare(
             `INSERT INTO pages
-               (id, title, title_key, text, excerpt, version, created_at, updated_at, user_id,
+               (id, title, title_key, text, excerpt, version, created_at, updated_at, project_id,
                 link_titles)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)
              ON CONFLICT (id) DO NOTHING`,
           )
-          .bind(id, title, key, text, excerptOf(text), version, now, userId, linkTitles)
+          .bind(id, title, key, text, excerptOf(text), version, now, projectId, linkTitles)
           .run();
     // 読み取りから書き込みまでの間に、別の保存が先に入った
     if (!meta.changes) return conflict(await find());
@@ -198,11 +198,11 @@ export async function savePage(
   const linksChanged = await updateLinks(db, id, text);
   // ここから先で失敗しても、同じ内容の再送で続きができる
   const settling = !titleEditing && linkTitles !== JSON.stringify([title]);
-  const more = settling && (await settleLinks(db, userId, id, title, linkTitles));
+  const more = settling && (await settleLinks(db, projectId, id, title, linkTitles));
   // タイトルの入力中は、まだ書き換えていないリンク元が関連ページから消えて見えるので返さない
   const related =
     linksChanged || settling || (!current && !titleEditing)
-      ? await findRelated(db, userId, id, key)
+      ? await findRelated(db, projectId, id, key)
       : undefined;
   return { ok: true, version, updatedAt: now, related, more };
 }
@@ -220,7 +220,7 @@ const RELINK_CHARS = 600_000;
  */
 async function settleLinks(
   db: D1Database,
-  userId: string,
+  projectId: string,
   id: string,
   title: string,
   linkTitles: string,
@@ -245,10 +245,10 @@ async function settleLinks(
     // 以前のタイトルで別のページが作られていたら、リンクはそのページのものとして残す
     const { results } = await db
       .prepare(
-        `SELECT title_key AS key FROM pages WHERE user_id = ?1 AND id <> ?2
+        `SELECT title_key AS key FROM pages WHERE project_id = ?1 AND id <> ?2
          AND title_key IN (SELECT value FROM json_each(?3))`,
       )
-      .bind(userId, id, JSON.stringify(old.map(titleKey)))
+      .bind(projectId, id, JSON.stringify(old.map(titleKey)))
       .all<{ key: string }>();
     const taken = new Set(results.map((r) => r.key));
     old = old.filter((t) => !taken.has(titleKey(t)));
@@ -265,10 +265,10 @@ async function settleLinks(
         `SELECT id, version, text FROM pages
          WHERE id IN (SELECT page_id FROM links
                       WHERE target_key IN (SELECT value FROM json_each(?1)))
-           AND user_id = ?2 AND id <> ?3 AND id > ?4
+           AND project_id = ?2 AND id <> ?3 AND id > ?4
          ORDER BY id LIMIT ${RELINK_PAGES}`,
       )
-      .bind(JSON.stringify([...keys]), userId, id, after)
+      .bind(JSON.stringify([...keys]), projectId, id, after)
       .all<Pick<Page, "id" | "version" | "text">>();
     if (round === 0 && results.length && !(await store([...old, title]))) return true;
 
@@ -371,7 +371,7 @@ async function updateLinks(db: D1Database, id: string, text: string): Promise<bo
   return true;
 }
 
-export async function deletePage(db: D1Database, userId: string, id: string): Promise<void> {
+export async function deletePage(db: D1Database, projectId: string, id: string): Promise<void> {
   // リンクは外部キーの ON DELETE CASCADE で一緒に消える
-  await db.prepare("DELETE FROM pages WHERE id = ?1 AND user_id = ?2").bind(id, userId).run();
+  await db.prepare("DELETE FROM pages WHERE id = ?1 AND project_id = ?2").bind(id, projectId).run();
 }

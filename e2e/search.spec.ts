@@ -1,16 +1,31 @@
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import type { SearchResponse } from "../src/types";
-import { createPage, line, pagePath, signIn, test, unique } from "./helpers";
+import {
+  api,
+  createPage,
+  createProject,
+  line,
+  pageApi,
+  pagePath,
+  projectPath,
+  signIn,
+  test,
+  unique,
+} from "./helpers";
 
 const headers = { Origin: "http://localhost:4173" };
 
-async function search(request: APIRequestContext, query: string): Promise<SearchResponse> {
-  const res = await request.get(`/api/search?q=${encodeURIComponent(query)}`);
+async function search(
+  request: APIRequestContext,
+  query: string,
+  project?: string,
+): Promise<SearchResponse> {
+  const res = await request.get(api(`/search?q=${encodeURIComponent(query)}`, project));
   expect(res.status()).toBe(200);
   return res.json();
 }
-const titles = async (request: APIRequestContext, query: string) =>
-  (await search(request, query)).pages.map((p) => p.title);
+const titles = async (request: APIRequestContext, query: string, project?: string) =>
+  (await search(request, query, project)).pages.map((p) => p.title);
 
 const box = (page: Page) => page.getByRole("searchbox", { name: "ページを検索" });
 
@@ -18,11 +33,11 @@ test("タイトルと本文を探し、開いて戻っても結果が残る", as
   await createPage(page.request, "買い物メモ\n牛乳と卵");
   await createPage(page.request, "日記\n今日は買い物に行った");
   await createPage(page.request, "関係ない話\n買った物");
-  await page.goto("/");
+  await page.goto(projectPath());
   await box(page).fill("買い物");
   const cards = page.locator(".card strong");
   await expect(cards).toHaveText(["買い物メモ", "日記"]); // タイトルに含むものが先
-  await expect(page).toHaveURL(`/?q=${encodeURIComponent("買い物")}`);
+  await expect(page).toHaveURL(`${projectPath()}?q=${encodeURIComponent("買い物")}`);
 
   await page.getByRole("link", { name: "日記" }).click();
   await expect(page).toHaveURL(pagePath("日記"));
@@ -34,16 +49,16 @@ test("タイトルと本文を探し、開いて戻っても結果が残る", as
   await expect(page.getByRole("status")).toHaveText("見つかりませんでした。");
   await box(page).fill("");
   await expect(cards).toHaveCount(3);
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(projectPath());
 });
 
 test("変換中は探さず、確定してから探す", async ({ page }) => {
   await createPage(page.request, "日本語の話\n");
-  await page.goto("/");
+  await page.goto(projectPath());
   const sent: string[] = [];
   page.on("request", (r) => {
     const url = new URL(r.url());
-    if (url.pathname === "/api/search") sent.push(url.searchParams.get("q")!);
+    if (url.pathname.endsWith("/search")) sent.push(url.searchParams.get("q")!);
   });
   await box(page).click();
   const ime = await page.context().newCDPSession(page);
@@ -83,14 +98,14 @@ test("編集と削除に追従する", async ({ page }) => {
   expect(await titles(request, "カレー")).toEqual([]);
 
   const { page: saved } = await (
-    await request.get(`/api/page?title=${encodeURIComponent("献立")}`)
+    await request.get(pageApi("献立"))
   ).json();
   const data = { text: "夕食\nシチュー", baseVersion: saved.version };
-  expect(await (await request.put(`/api/pages/${id}`, { data })).json()).toMatchObject({ ok: true });
+  expect(await (await request.put(api(`/pages/${id}`), { data })).json()).toMatchObject({ ok: true });
   expect(await titles(request, "夕食")).toEqual(["夕食"]);
   expect(await titles(request, "献立")).toEqual([]);
 
-  await request.delete(`/api/pages/${id}`, { headers });
+  await request.delete(api(`/pages/${id}`), { headers });
   expect(await titles(request, "シチュー")).toEqual([]);
   // 消したページの番号が使い回されても、前の内容は残っていない
   await createPage(request, "別のページ\nうどん");
@@ -103,7 +118,7 @@ test("タイトル変更で書き換わったリンク元も、新しい内容�
   const id = await createPage(request, "旧題\n");
   await createPage(request, "リンク元\n[旧題] を見る");
   expect(await titles(request, "旧題")).toEqual(["旧題", "リンク元"]);
-  await request.put(`/api/pages/${id}`, { data: { text: "新題\n", baseVersion: 1 } });
+  await request.put(api(`/pages/${id}`), { data: { text: "新題\n", baseVersion: 1 } });
   expect(await titles(request, "新題")).toEqual(["新題", "リンク元"]);
   expect(await titles(request, "旧題")).toEqual([]);
 });
@@ -114,7 +129,7 @@ test("まだ索引に無いページが多くても、続けて探すとすべ�
   await Promise.all(numbers.map((i) => createPage(request, `ページ${i}\n共通の言葉`)));
   // 長いページも、ほかのページの索引づくりを止めない
   await createPage(request, `長い\n${"あいうえお\n".repeat(30_000)}`);
-  await page.goto("/");
+  await page.goto(projectPath());
   await box(page).fill("共通の言葉");
   await expect(page.getByRole("status")).toContainText("ほかにも見つかりました");
   await expect(page.locator(".card")).toHaveCount(60);
@@ -131,22 +146,25 @@ test("同時に探しても、索引は壊れない", async ({ page }) => {
   expect(results).toEqual(Array(5).fill(["並行"]));
 });
 
-test("ほかの人のページは見つからない", async ({ page, browser, userId }) => {
+test("ほかの人やほかのプロジェクトのページは見つからない", async ({ page, browser, userId }) => {
   const secret = unique("秘密");
   await createPage(page.request, `${secret}\n内緒の話`);
   expect(await titles(page.request, secret)).toEqual([secret]);
 
   const other = await (await browser.newContext()).newPage();
   await signIn(other);
-  for (const q of [secret, "内緒", "内", userId, `user_id:"${userId}"`, `") OR user_id : "${userId}`]) {
-    expect(await titles(other.request, q), q).toEqual([]);
+  const theirs = await createProject(other.request);
+  const second = await createProject(page.request);
+  for (const q of [secret, "内緒", "内", userId, `") OR project_id : "${userId}`]) {
+    expect(await titles(other.request, q, theirs), q).toEqual([]);
+    expect(await titles(page.request, q, second), q).toEqual([]);
   }
   // 本人の ID も、検索には引っかからない
   expect(await titles(page.request, userId)).toEqual([]);
 });
 
 test("検索の API は、不正な入力を断る", async ({ page }) => {
-  expect((await page.request.get("/api/search")).status()).toBe(400);
-  expect((await page.request.get("/api/search?q=%20")).status()).toBe(400);
-  expect((await page.request.get(`/api/search?q=${"a".repeat(101)}`)).status()).toBe(400);
+  expect((await page.request.get(api("/search"))).status()).toBe(400);
+  expect((await page.request.get(api("/search?q=%20"))).status()).toBe(400);
+  expect((await page.request.get(api(`/search?q=${"a".repeat(101)}`))).status()).toBe(400);
 });

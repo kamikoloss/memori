@@ -41,16 +41,16 @@ const claims = () => ({
   exp: Math.floor(Date.now() / 1000) + 60,
 });
 
-/** 検索語のない検索は、本人確認を通れば DB に触らず 400 になる */
+/** 無い API は、本人確認を通れば DB に触らず 404 になる */
 const statusWith = async (token?: string, host = "memori.example") =>
   (
-    await app.request(`https://${host}/api/search`, {
+    await app.request(`https://${host}/api/nothing`, {
       headers: token ? { "Cf-Access-Jwt-Assertion": token } : {},
     })
   ).status;
 
 test("Access が署名したトークンだけを通す", async () => {
-  expect(await statusWith(await sign(claims(), real, "RS256"))).toBe(400);
+  expect(await statusWith(await sign(claims(), real, "RS256"))).toBe(404);
   expect(await statusWith(await sign(claims(), fake, "RS256"))).toBe(401);
   expect(await statusWith()).toBe(401);
   expect(await statusWith("a.b.c")).toBe(401);
@@ -66,6 +66,6 @@ test.each([
 });
 
 test("手元だけは、トークンなしで使える", async () => {
-  expect(await statusWith(undefined, "localhost")).toBe(400);
+  expect(await statusWith(undefined, "localhost")).toBe(404);
   expect(await statusWith(undefined, "localhost.example.com")).toBe(401);
 });

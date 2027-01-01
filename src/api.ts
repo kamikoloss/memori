@@ -1,6 +1,7 @@
 import type {
   PageListResponse,
   PageResponse,
+  Project,
   SaveRequest,
   SaveResponse,
   SearchResponse,
@@ -44,13 +45,24 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+const inProject = (project: string, path: string) =>
+  `/projects/${encodeURIComponent(project)}${path}`;
+
 export const api = {
-  listPages: (cursor?: string | null) =>
-    request<PageListResponse>(`/pages${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
-  search: (query: string) => request<SearchResponse>(`/search?q=${encodeURIComponent(query)}`),
-  listTitles: () => request<string[]>("/titles"),
-  getPage: (title: string) => request<PageResponse>(`/page?title=${encodeURIComponent(title)}`),
-  savePage: (id: string, body: SaveRequest) =>
-    request<SaveResponse>(`/pages/${id}`, json("PUT", body)),
-  deletePage: (id: string) => request<void>(`/pages/${id}`, { method: "DELETE" }),
+  listProjects: () => request<Project[]>("/projects"),
+  createProject: (name: string) => request<Project>("/projects", json("POST", { name })),
+
+  listPages: (project: string, cursor?: string | null) =>
+    request<PageListResponse>(
+      inProject(project, `/pages${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+    ),
+  search: (project: string, query: string) =>
+    request<SearchResponse>(inProject(project, `/search?q=${encodeURIComponent(query)}`)),
+  listTitles: (project: string) => request<string[]>(inProject(project, "/titles")),
+  getPage: (project: string, title: string) =>
+    request<PageResponse>(inProject(project, `/page?title=${encodeURIComponent(title)}`)),
+  savePage: (project: string, id: string, body: SaveRequest) =>
+    request<SaveResponse>(inProject(project, `/pages/${id}`), json("PUT", body)),
+  deletePage: (project: string, id: string) =>
+    request<void>(inProject(project, `/pages/${id}`), { method: "DELETE" }),
 };
