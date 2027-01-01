@@ -67,6 +67,7 @@ export function ProjectSettings({ project, onChange }: Props) {
         <div>
           <input
             id="project-name"
+            aria-describedby="rename-note"
             autoComplete="off"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -75,19 +76,15 @@ export function ProjectSettings({ project, onChange }: Props) {
             変更する
           </button>
         </div>
-        <p>URL も変わります。前の名前の URL は開けなくなります。</p>
+        <p id="rename-note">URL も変わります。前の名前の URL は開けなくなります。</p>
         {renameError && <p role="alert">{renameError}</p>}
       </form>
       <form className="form" onSubmit={remove}>
-        <h2>プロジェクトを削除</h2>
-        <p>
-          {pageCount ? `中にある ${pageCount} 件のページと、画像も` : "中にあるページと画像も"}
-          すべて消えます。元に戻せません。
-        </p>
-        <label htmlFor="confirm-name">確認のため「{project}」と入力してください</label>
+        <label htmlFor="confirm-name">プロジェクトを削除</label>
         <div>
           <input
             id="confirm-name"
+            aria-describedby="delete-note"
             autoComplete="off"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
@@ -96,6 +93,12 @@ export function ProjectSettings({ project, onChange }: Props) {
             削除する
           </button>
         </div>
+        <p id="delete-note">
+          確認のため「{project}」と入力してください。
+          <br />
+          {pageCount ? `中にある ${pageCount} 件のページと、画像も` : "中にあるページと画像も"}
+          すべて消えます。元に戻せません。
+        </p>
         {deleteError && <p role="alert">{deleteError}</p>}
       </form>
     </main>
