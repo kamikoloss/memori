@@ -10,7 +10,7 @@ export type SaveStatus =
   | "conflict";
 
 interface Options {
-  page: Pick<Page, "id" | "version" | "text">;
+  page: Pick<Page, "id" | "version" | "text" | "linksSettled">;
   save: (id: string, body: SaveRequest) => Promise<SaveResponse>;
   onStatus: (status: SaveStatus) => void;
   onSaved: (text: string, result: Extract<SaveResponse, { ok: true }>) => void;
@@ -24,6 +24,9 @@ export class PageSaver {
   private version: number;
   private savedText: string;
   private text: string;
+  private titleEditing = false;
+  /** false なら、タイトルを打ち終えたあとにリンク元を書き換えてもらう必要がある */
+  private linksSettled: boolean;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private disposed = false;
@@ -33,6 +36,9 @@ export class PageSaver {
   constructor(private readonly options: Options) {
     this.version = options.page.version;
     this.savedText = this.text = options.page.text;
+    this.linksSettled = options.page.linksSettled;
+    // 前回、書き換えが終わる前に閉じられた
+    if (!this.linksSettled) this.schedule(0);
   }
 
   get dirty() {
@@ -43,15 +49,28 @@ export class PageSaver {
     return this.version;
   }
 
-  change(text: string) {
+  change(text: string, titleEditing = false) {
     this.text = text;
+    this.titleEditing = titleEditing;
     if (this.status === "conflict") return;
     this.setStatus(this.dirty ? "pending" : "saved");
     this.schedule(this.options.delay ?? 1000);
   }
 
-  /** 保存待ちの内容をすぐに保存し、終わるまで待つ */
+  /** カーソルがタイトルに入った、または離れた */
+  setTitleEditing(titleEditing: boolean) {
+    this.titleEditing = titleEditing;
+    // 未保存の内容があれば、その保存のときに一緒に書き換わる
+    if (!titleEditing && !this.linksSettled && !this.dirty) void this.start();
+  }
+
+  /** タイトルも打ち終えたものとして、保存待ちの内容をすぐに保存し、終わるまで待つ */
   flush(): Promise<void> {
+    this.titleEditing = false;
+    return this.start();
+  }
+
+  private start(): Promise<void> {
     clearTimeout(this.timer);
     this.running ??= this.run().finally(() => {
       this.running = undefined;
@@ -73,7 +92,7 @@ export class PageSaver {
 
   private schedule(ms: number) {
     clearTimeout(this.timer);
-    if (!this.disposed) this.timer = setTimeout(() => void this.flush(), ms);
+    if (!this.disposed) this.timer = setTimeout(() => void this.start(), ms);
   }
 
   private setStatus(status: SaveStatus) {
@@ -83,8 +102,11 @@ export class PageSaver {
   }
 
   private async run() {
-    while (this.dirty && this.status !== "conflict") {
-      const { text } = this;
+    while (
+      (this.dirty || (!this.linksSettled && !this.titleEditing)) &&
+      this.status !== "conflict"
+    ) {
+      const { text, titleEditing } = this;
       if (!titleOf(text)) {
         this.setStatus("untitled");
         return;
@@ -95,6 +117,7 @@ export class PageSaver {
         result = await this.options.save(this.options.page.id, {
           text,
           baseVersion: this.version,
+          titleEditing,
         });
       } catch {
         this.setStatus("error");
@@ -102,6 +125,10 @@ export class PageSaver {
         return;
       }
       if (result.ok) {
+        if (!titleEditing) this.linksSettled = !result.more;
+        else if (this.version === 0 || titleOf(text) !== titleOf(this.savedText)) {
+          this.linksSettled = false;
+        }
         this.version = result.version;
         this.savedText = text;
         if (!this.disposed) this.options.onSaved(text, result);
