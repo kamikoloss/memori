@@ -4,17 +4,21 @@ import { Link } from "./Link";
 import { PageBox } from "./PageBox";
 import { ImageList } from "./pages/ImageList";
 import { KeysHelp } from "./pages/KeysHelp";
+import { MemoView } from "./pages/MemoView";
 import { NotationHelp } from "./pages/NotationHelp";
 import { PageList } from "./pages/PageList";
 import { PageView } from "./pages/PageView";
 import { ProjectList } from "./pages/ProjectList";
 import { ProjectSettings } from "./pages/ProjectSettings";
+import { flushMemos } from "./memos";
 import { projectKey } from "./project";
 import {
   currentLocation,
   HELP_PATH,
   KEYS_PATH,
   IMAGES_PATH,
+  isMemoPath,
+  MEMO_LOGIN_PATH,
   pagePath,
   parsePath,
   projectPath,
@@ -65,8 +69,16 @@ function GearIcon() {
 }
 
 /** 書きかけの内容を消さないよう、画面はそのままで、別のタブでログインし直してもらう */
-function ExpiredNotice() {
-  return (
+function ExpiredNotice({ memo }: { memo: boolean }) {
+  return memo ? (
+    // メモは端末に残るので、同じ画面でログインしてよい
+    <div className="expired" role="alert">
+      <span>ログインの期限が切れました。メモは消えません。</span>
+      <a href={MEMO_LOGIN_PATH} className="button">
+        ログインし直す
+      </a>
+    </div>
+  ) : (
     <div className="expired" role="alert">
       <span>ログインの期限が切れました。</span>
       <a href="/" target="_blank" className="button">
@@ -98,6 +110,7 @@ export function App() {
       const loaded = await api.listProjects();
       upgradePath(loaded);
       setProjects(loaded);
+      void flushMemos();
       setLoadedAt(visit);
     } catch {
       setFailed(true);
@@ -109,6 +122,14 @@ export function App() {
     void load();
     return stop;
   }, [load]);
+
+  const memo = isMemoPath(path);
+  useEffect(() => {
+    if (!memo || !failed) return;
+    // つながらないまま開いたときは、つながったら続きを読み込む
+    addEventListener("online", load);
+    return () => removeEventListener("online", load);
+  }, [memo, failed, load]);
 
   const requested = parsePath(path).project;
   const project = projects?.find((p) => requested && projectKey(p.name) === projectKey(requested));
@@ -140,8 +161,9 @@ export function App() {
           </Link>
         )}
       </header>
-      {expired && <ExpiredNotice />}
-      {failed && (
+      {expired && <ExpiredNotice memo={memo} />}
+      {memo && <MemoView key={visit} path={path} projects={projects} />}
+      {failed && !memo && (
         <p className="empty">
           読み込めませんでした。
           <button type="button" onClick={load}>
@@ -150,6 +172,7 @@ export function App() {
         </p>
       )}
       {projects &&
+        !memo &&
         (project ? (
           <ProjectScreen
             key={visit}

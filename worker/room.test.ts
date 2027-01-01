@@ -323,6 +323,20 @@ it("編集中にリンクが書き換わっても、両方残る", async () => {
   expect(world.page!.text).toBe(a.text);
 });
 
+it("末尾で入力中にメモが足されても、入力中の行に割り込まない", async () => {
+  for (let i = 0; i < 20; i++) {
+    const world = new World("題\n本文");
+    const a = open(world);
+    await settle();
+    a.append("の続き");
+    world.write("題\n本文\n06:40 メモ");
+    world.room!.refresh();
+    await settle();
+    expect(a.text).toBe("題\n本文の続き\n06:40 メモ");
+    expect(world.page!.text).toBe(a.text);
+  }
+});
+
 it("新しいページは、書き始めるまで作らず、書いたら保存する", async () => {
   const world = new World();
   const a = open(world, { version: 0, text: "題\n" });
