@@ -2,8 +2,6 @@
 
 Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を `[リンク]` でつなぎながら書いていく。
 
-公開先: <https://memori.gloxi.workers.dev>
-
 ## 技術スタック
 
 ### 使っているもの
