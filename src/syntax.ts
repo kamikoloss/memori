@@ -193,6 +193,48 @@ export function isLinkable(title: string): boolean {
   return node?.type === "link" && node.title === title && !rest.length;
 }
 
+/** 装飾の中も含めた、装飾以外のノード */
+function leavesIn(nodes: InlineNode[]): Exclude<InlineNode, DecoNode>[] {
+  return nodes.flatMap((n) => (n.type === "deco" ? leavesIn(n.children) : [n]));
+}
+
+/**
+ * 1行の from から to までをリンクにする変更と、その後のカーソルの位置。できないときは null。
+ * 範囲が空なら [ ] を入れる。すでにリンクの中なら、何も変えずに後ろへ抜ける。
+ */
+export function linkEdit(
+  line: string,
+  from: number,
+  to: number,
+): { from: number; to: number; insert: string; cursor: number } | null {
+  const empty = from === to;
+  const indent = indentOf(line);
+  // 行頭の空白の前に入れると、箇条書きが崩れる
+  from = Math.max(from, indent);
+  to = Math.max(to, indent);
+  if (empty && line.slice(from - 1, from + 1) === "[]") {
+    return { from: from - 1, to: from + 1, insert: "", cursor: from - 1 };
+  }
+  const selected = line.slice(from, to);
+  from += selected.length - selected.trimStart().length;
+  const text = selected.trim();
+  to = from + text.length;
+  if (!empty && !text) return null;
+
+  const isLink = (n: InlineNode) => n.type === "link" || n.type === "url" || n.type === "image";
+  // 途中で切ると壊れるもの
+  const cut = leavesIn(parseInline(line)).find(
+    (n) => (n.from < from && from < n.to) || (n.from < to && to < n.to),
+  );
+  if (cut) {
+    return empty && isLink(cut) ? { from: cut.to, to: cut.to, insert: "", cursor: cut.to } : null;
+  }
+  const after = `${line.slice(0, from)}[${text || "x"}]${line.slice(to)}`;
+  const made = leavesIn(parseInline(after)).some((n) => n.from === from && isLink(n));
+  if (!made) return null;
+  return { from, to, insert: `[${text}]`, cursor: from + (empty ? 1 : text.length + 2) };
+}
+
 /**
  * from(titleKey の集合)へのリンクを、to へのリンクに書き換える。
  * 書き換えると記法が崩れる行があるときは、何も変えずに元の文書を返す。

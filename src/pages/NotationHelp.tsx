@@ -13,11 +13,20 @@ const pageLink = (title: string) => <span className="cm-page-link">{title}</span
 const urlLink = (label: string) => <span className="cm-url-link">{label}</span>;
 
 /** 書き方と、エディターでの見え方。見え方には、エディターと同じ CSS クラスを使う */
-const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: string][] }[] = [
+const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: ReactNode][] }[] = [
   {
     name: "リンク",
     rows: [
-      ["[ページ名]", pageLink("ページ名"), "[ を打つと候補が出ます。まだ無いページでも構いません"],
+      [
+        "[ページ名]",
+        pageLink("ページ名"),
+        <>
+          [ を打つと候補が出ます。まだ無いページでも構いません
+          <br />
+          Ctrl+K(Mac は ⌘K)、スマホではキーボードの上の [ ] ボタンで、選んだ文字をリンクにします。選んでいなければ [ ]
+          を入れ、もう一度押すと ] の後ろへ抜けます
+        </>,
+      ],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
       [
