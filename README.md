@@ -15,6 +15,11 @@ npm run dev
 | `npm run e2e` | ブラウザでのエディター操作テスト(初回は `npx playwright install chromium`) |
 | `npm run build` | 型チェックとビルド |
 
+## デプロイ
+
+`main` に push すると、Cloudflare Workers Builds がテストとビルドを行い、成功したら <https://memori.gloxi.workers.dev> に反映する。
+Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare のダッシュボード側(Settings > Builds)にある。
+
 ## 構成
 
 - `src/syntax.ts` 記法パーサー。UI に依存せず、サーバーでも使える
