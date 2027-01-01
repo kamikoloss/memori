@@ -4,8 +4,9 @@ import {
   moveCompletionSelection,
   selectedCompletion,
 } from "@codemirror/autocomplete";
-import { type ChangeSpec, EditorSelection } from "@codemirror/state";
-import type { Command, EditorView, KeyBinding } from "@codemirror/view";
+import { moveLineDown, moveLineUp } from "@codemirror/commands";
+import { type ChangeSpec, EditorSelection, Prec } from "@codemirror/state";
+import { type Command, EditorView, type KeyBinding } from "@codemirror/view";
 import { indentOf } from "../syntax";
 
 function selectedLines({ state }: EditorView) {
@@ -69,4 +70,29 @@ const tab: Command = (view) => {
 export const notationKeymap: KeyBinding[] = [
   { key: "Enter", run: newline },
   { key: "Tab", run: tab, shift: outdentLines },
+  { key: "Ctrl-ArrowUp", run: moveLineUp, preventDefault: true },
+  { key: "Ctrl-ArrowDown", run: moveLineDown, preventDefault: true },
 ];
+
+/**
+ * Windows の Chrome は、Alt を離すとフォーカスをメニューのボタンに移すことがある。
+ * Alt+↑↓(CodeMirror の標準で、行の入れ替え)に使った Alt では、移らないようにする
+ */
+export function keepFocusAfterAlt() {
+  let used = false;
+  // キーの割り当てが先に処理すると呼ばれないので、最優先にする
+  const handlers = EditorView.domEventHandlers({
+    keydown(e) {
+      if (e.key === "Alt") used &&= e.repeat;
+      else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) used = true;
+      return false;
+    },
+    keyup(e) {
+      if (e.key !== "Alt" || !used) return false;
+      used = false;
+      e.preventDefault();
+      return true;
+    },
+  });
+  return Prec.highest(handlers);
+}
