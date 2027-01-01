@@ -8,12 +8,14 @@ import {
   MAX_TITLE_LENGTH,
   type ProjectImages,
   type ProjectInfo,
+  type RenameResponse,
   type SaveRequest,
 } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
 import { deleteSelectedImages, getImage, listImages, saveImage } from "./images.ts";
 import {
   deletePage,
+  getOthers,
   getPageByTitle,
   listPages,
   listTitles,
@@ -29,8 +31,10 @@ import {
   type ProjectEnv,
   renameProject,
   requireProject,
+  resumeSettling,
 } from "./projects.ts";
-import { listRooms, refreshRooms, removeRooms, renameRooms, settleRooms } from "./rooms.ts";
+import { settleProject } from "./relink.ts";
+import { listRooms, notifyRelinked, refreshRooms, removeRooms, renameRooms } from "./rooms.ts";
 import { searchPages } from "./search.ts";
 
 const MAX_QUERY_LENGTH = 100;
@@ -76,7 +80,15 @@ app.use(async (c, next) => {
 app.use(csrf());
 app.use(requireUser);
 
-app.get("/projects", async (c) => c.json(await listProjects(c.env.DB, c.get("userId"))));
+app.get("/projects", async (c) => {
+  try {
+    await resumeSettling(c.env.DB, c.get("userId"), notifyRelinked(c.env.DB));
+  } catch (e) {
+    // 次に開いたときに続きをするので、一覧は返す
+    console.error(e);
+  }
+  return c.json(await listProjects(c.env.DB, c.get("userId")));
+});
 app.post("/projects", async (c) => {
   const name = parseProjectName(await c.req.json().catch(() => null));
   const created = await createProject(c.env.DB, c.get("userId"), name);
@@ -94,7 +106,8 @@ project.patch("/", async (c) => {
   const renamed = await renameProject(c.env.DB, c.get("projectId"), name);
   if (!renamed) throw nameTaken();
   await renameRooms(await listRooms(c.env.DB, c.get("projectId")), renamed.name);
-  return c.json(renamed);
+  const more = await settleProject(c.env.DB, c.get("projectId"), notifyRelinked(c.env.DB));
+  return c.json<RenameResponse>({ ...renamed, more });
 });
 project.delete("/", async (c) => {
   const rooms = await listRooms(c.env.DB, c.get("projectId"));
@@ -115,17 +128,18 @@ project.get("/titles", async (c) => c.json(await listTitles(c.env.DB, c.get("pro
 project.get("/page", async (c) => {
   const title = c.req.query("title")?.trim();
   if (!title) throw badRequest("title が必要です");
-  return c.json(await getPageByTitle(c.env.DB, c.get("projectId"), title));
+  return c.json(await getPageByTitle(c.env.DB, c.get("userId"), c.get("projectId"), title));
+});
+project.get("/pages/:id/others", async (c) => {
+  const id = pageId(c.req.param("id"));
+  return c.json(await getOthers(c.env.DB, c.get("userId"), c.get("projectId"), id));
 });
 // 画面からの編集は部屋(routes/api/live)を通る。こちらは、画面を開かずに書き込むためのもの
 project.put("/pages/:id", async (c) => {
   const body = parseSave(await c.req.json().catch(() => null));
   const id = pageId(c.req.param("id"));
   const projectId = c.get("projectId");
-  const result = await savePage(c.env.DB, projectId, id, body, async (ids, renamed) => {
-    await refreshRooms(c.env.DB, ids);
-    await settleRooms(renamed, projectId);
-  });
+  const result = await savePage(c.env.DB, projectId, id, body, notifyRelinked(c.env.DB));
   if (result.ok) await refreshRooms(c.env.DB, [id]);
   return c.json(result);
 });

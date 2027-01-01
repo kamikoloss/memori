@@ -1,24 +1,33 @@
+import { projectKey } from "../src/project.ts";
 import {
   excerptOf,
-  extractLinks,
   imageOf,
   isLinkable,
-  renameLinks,
+  projectLinkText,
   titleKey,
   titleLinks,
   titleOf,
 } from "../src/syntax.ts";
-import {
-  MAX_TEXT_LENGTH,
-  MAX_TITLE_LENGTH,
-  type Page,
-  type PageCard,
-  type PageListResponse,
-  type PageResponse,
-  type Related,
-  type SaveRequest,
-  type SaveResponse,
+import type {
+  OtherCard,
+  Page,
+  PageCard,
+  PageListResponse,
+  PageResponse,
+  Related,
+  SaveRequest,
+  SaveResponse,
 } from "../src/types.ts";
+import {
+  isDuplicate,
+  type LinkRow,
+  linkRows,
+  type OnRelink,
+  projectKeysOf,
+  RELINK_PAGES,
+  relinkAll,
+  rowKey,
+} from "./relink.ts";
 
 const PAGE_SIZE = 60;
 const MAX_RELATED = 200;
@@ -78,6 +87,9 @@ export async function listTitles(db: D1Database, projectId: string): Promise<str
   return results.map((r) => r.title);
 }
 
+/** 同じプロジェクトの中で [/プロジェクト名/ページ名] と書いたリンクも、ふつうのリンクと同じに扱う */
+const OWN = "(SELECT name_key FROM projects WHERE id = ?2)";
+
 async function findRelated(
   db: D1Database,
   projectId: string,
@@ -87,14 +99,18 @@ async function findRelated(
   const [outgoing, incoming, hops] = await db.batch<PageCard & { hop: string; hopTitle: string }>([
     db
       .prepare(
-        `SELECT ${CARD} FROM links l JOIN pages p ON p.title_key = l.target_key
-         WHERE l.page_id = ?1 AND p.project_id = ?2 AND p.id <> ?1`,
+        `SELECT ${CARD} FROM pages p
+         WHERE p.project_id = ?2 AND p.id <> ?1 AND p.title_key IN (
+           SELECT target_key FROM links WHERE page_id = ?1
+           UNION SELECT target_key FROM project_links WHERE page_id = ?1 AND project_key = ${OWN})`,
       )
       .bind(id, projectId),
     db
       .prepare(
-        `SELECT ${CARD} FROM links l JOIN pages p ON p.id = l.page_id
-         WHERE l.target_key = ?1 AND p.project_id = ?2 AND p.id IS NOT ?3
+        `SELECT ${CARD} FROM pages p
+         WHERE p.project_id = ?2 AND p.id IS NOT ?3 AND p.id IN (
+           SELECT page_id FROM links WHERE target_key = ?1
+           UNION SELECT page_id FROM project_links WHERE target_key = ?1 AND project_key = ${OWN})
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
       .bind(key, projectId, id),
@@ -122,8 +138,59 @@ async function findRelated(
   return { direct: [...direct.values()], hops: [...groups.values()] };
 }
 
+/**
+ * 別のプロジェクトにある関連ページ。userId の人が使えるプロジェクトのものだけを返す。
+ * 見てよい範囲が人によって違うので、全員に同じものを配る部屋(room.ts)からは送らない。
+ * 共有を作るときは、ここの user_id の条件も広げる
+ */
+async function findOthers(
+  db: D1Database,
+  userId: string,
+  projectId: string,
+  id: string | null,
+  key: string,
+): Promise<OtherCard[]> {
+  const [outgoing, incoming] = await db.batch<OtherCard>([
+    db
+      .prepare(
+        `SELECT ${CARD}, pr.name AS project FROM project_links l
+         JOIN projects pr ON pr.name_key = l.project_key
+         JOIN pages p ON p.project_id = pr.id AND p.title_key = l.target_key
+         WHERE l.page_id = ?1 AND pr.user_id = ?2 AND pr.id <> ?3`,
+      )
+      .bind(id, userId, projectId),
+    db
+      .prepare(
+        `SELECT ${CARD}, pr.name AS project FROM project_links l
+         JOIN pages p ON p.id = l.page_id
+         JOIN projects pr ON pr.id = p.project_id
+         WHERE l.project_key = (SELECT name_key FROM projects WHERE id = ?3) AND l.target_key = ?1
+           AND pr.user_id = ?2 AND pr.id <> ?3
+         ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
+      )
+      .bind(key, userId, projectId),
+  ]);
+  const others = new Map<string, OtherCard>();
+  for (const row of [...outgoing!.results, ...incoming!.results]) {
+    others.set(row.id, { ...toCard(row), project: row.project });
+  }
+  return [...others.values()];
+}
+
+/** ページがなければ空 */
+export async function getOthers(
+  db: D1Database,
+  userId: string,
+  projectId: string,
+  id: string,
+): Promise<OtherCard[]> {
+  const page = await findRow(db, projectId, id);
+  return page ? findOthers(db, userId, projectId, id, titleKey(page.title)) : [];
+}
+
 export async function getPageByTitle(
   db: D1Database,
+  userId: string,
   projectId: string,
   title: string,
 ): Promise<PageResponse> {
@@ -140,11 +207,9 @@ export async function getPageByTitle(
   return {
     page: row && toPage(row),
     related: await findRelated(db, projectId, row?.id ?? null, key),
+    others: await findOthers(db, userId, projectId, row?.id ?? null, key),
   };
 }
-
-const isDuplicate = (e: unknown) =>
-  e instanceof Error && /UNIQUE constraint failed: pages\..*title_key/.test(e.message);
 
 /** ほかのプロジェクトのページは、無いものとして扱う */
 export async function getPage(db: D1Database, projectId: string, id: string): Promise<Page | null> {
@@ -157,12 +222,6 @@ const findRow = (db: D1Database, projectId: string, id: string) =>
     .prepare(`SELECT ${FULL} FROM pages WHERE id = ?1 AND project_id = ?2`)
     .bind(id, projectId)
     .first<PageRow>();
-
-/**
- * リンク元を書き換えるたびに呼ぶ。renamed は、タイトルの中のリンクが書き換わって名前も変わったページ。
- * そのページへのリンクも書き換えが要る。D1 のクエリ数の上限があるので、続きはそのページの部屋で行う
- */
-type OnRelink = (ids: string[], renamed: string[]) => Promise<void>;
 
 /** タイトルを変えたら、リンク元も書き換える */
 export async function savePage(
@@ -244,12 +303,6 @@ export async function savePage(
   return { ok: true, version, updatedAt: now, related, more };
 }
 
-/** 1回のリクエストで書き換えるリンク元は RELINK_PAGES * RELINK_ROUNDS 件まで(D1 のクエリ数の上限) */
-const RELINK_PAGES = 40;
-const RELINK_ROUNDS = 7;
-/** まとめて渡す JSON の文字数の目安。D1 の1つの値は 2MB まで */
-const RELINK_CHARS = 600_000;
-
 /**
  * 以前のタイトルへのリンクを今のタイトルに書き換える。まだ残っていれば true を返す。
  * 途中で止まっても、さらにタイトルが変わっても続きができるよう、
@@ -292,194 +345,98 @@ async function settleLinks(
     const taken = new Set(results.map((r) => r.key));
     old = old.filter((t) => !taken.has(titleKey(t)));
   }
+  if (!old.length) {
+    await store([title]);
+    return false;
+  }
   const keys = new Set(old.map(titleKey));
-  const ownLinks = titleLinks(ownText.split("\n", 1)[0]!).map((link) => titleKey(link.title));
-
-  let after = "";
-  let changed = 0;
-  let missed = false;
-  for (let round = 0; keys.size; round++) {
-    if (round === RELINK_ROUNDS) return changed > 0;
-    const { results } = await db
-      .prepare(
-        `SELECT id, version, text FROM pages
-         WHERE id IN (SELECT page_id FROM links
-                      WHERE target_key IN (SELECT value FROM json_each(?1)))
-           AND project_id = ?2 AND id <> ?3 AND id > ?4
-         ORDER BY id LIMIT ${RELINK_PAGES}`,
-      )
-      .bind(JSON.stringify([...keys]), projectId, id, after)
-      .all<Pick<Page, "id" | "version" | "text">>();
-    if (round === 0 && results.length && !(await store([...old, title]))) return true;
-
-    const renamed = await renameTitles(db, projectId, results, keys, title, ownLinks);
-    const groups: Relinked[][] = [];
-    let chars = Infinity;
-    for (const page of results) {
-      const newTitle = renamed.get(page.id);
-      const keepTitle = newTitle === undefined;
-      const text = renameLinks(page.text, keys, title, keepTitle);
-      if (text === page.text || text.length > MAX_TEXT_LENGTH) continue;
-      if (chars + text.length > RELINK_CHARS) {
-        groups.push([]);
-        chars = 0;
-      }
-      chars += text.length;
-      // 1行目に前の名前へのリンクが残るなら、links にも残す
-      const keepsLink = titleLinks(text.split("\n", 1)[0]!).some((l) => keys.has(titleKey(l.title)));
-      groups.at(-1)!.push([
-        page.id,
-        page.version,
-        text,
-        excerptOf(text),
-        newTitle ?? null,
-        keepTitle ? null : titleKey(newTitle),
-        keepsLink ? 1 : 0,
-      ]);
-    }
-    for (const group of groups) {
-      const ids = await relinkPages(db, group, keys, title);
-      changed += ids.length;
-      if (ids.length < group.length) missed = true;
-      if (ids.length) await onRelink(ids, ids.filter((relinked) => renamed.has(relinked)));
-    }
-    if (results.length < RELINK_PAGES) break;
-    after = results.at(-1)!.id;
-  }
-  if (missed) return true;
-  await store([title]);
-  return false;
-}
-
-type Relinked = [
-  id: string,
-  version: number,
-  text: string,
-  excerpt: string,
-  title: string | null,
-  key: string | null,
-  keepsLink: 0 | 1,
-];
-
-/**
- * タイトルの中のリンクも書き換えるページと、その新しい名前。
- * 名前がほかのページと重なる、長すぎる、互いのタイトルにリンクしていて終わらなくなる場合は含めない
- */
-async function renameTitles(
-  db: D1Database,
-  projectId: string,
-  pages: Pick<Page, "id" | "text">[],
-  keys: ReadonlySet<string>,
-  title: string,
-  ownLinks: string[],
-): Promise<Map<string, string>> {
-  const renamed = new Map<string, string>();
-  const byKey = new Map<string, string>();
-  for (const { id, text } of pages) {
-    const line = text.split("\n", 1)[0]!;
-    const newLine = renameLinks(line, keys, title);
-    if (newLine === line) continue;
-    const newTitle = titleOf(newLine);
-    const key = titleKey(newTitle);
-    const oldKey = titleKey(titleOf(line));
-    if (newTitle.length > MAX_TITLE_LENGTH || byKey.has(key)) continue;
-    if (ownLinks.some((link) => link.includes(oldKey))) continue;
-    renamed.set(id, newTitle);
-    byKey.set(key, id);
-  }
-  if (!renamed.size) return renamed;
-  const { results } = await db
-    .prepare(
-      `SELECT id, title_key AS key FROM pages WHERE project_id = ?1
-       AND title_key IN (SELECT value FROM json_each(?2))`,
-    )
-    .bind(projectId, JSON.stringify([...byKey.keys()]))
-    .all<{ id: string; key: string }>();
-  for (const { id, key } of results) {
-    const wanted = byKey.get(key)!;
-    if (wanted !== id) renamed.delete(wanted);
-  }
-  return renamed;
-}
-
-/**
- * 読み取ったあとに保存されたページは飛ばし、書き換えたページの ID を返す。
- * 本人の編集ではないので updated_at は変えない(一覧の順番が保たれ、索引への書き込みも減る)。
- */
-async function relinkPages(
-  db: D1Database,
-  pages: Relinked[],
-  keys: Set<string>,
-  title: string,
-): Promise<string[]> {
-  const json = JSON.stringify(pages);
-  const targets = JSON.stringify(pages.map(([id, version, , , , , keepsLink]) => [id, version, keepsLink]));
-  // version が変わる前に links を直す。batch は1つのトランザクションになる
-  const fresh = `FROM json_each(?1) j
-    JOIN pages p ON p.id = j.value ->> 0 AND p.version = j.value ->> 1`;
-  const statements = [
-    db
-      .prepare(
-        `DELETE FROM links WHERE page_id IN (SELECT p.id ${fresh} WHERE NOT j.value ->> 2)
-         AND target_key IN (SELECT value FROM json_each(?2))`,
-      )
-      .bind(targets, JSON.stringify([...keys])),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO links (page_id, target_key, target_title)
-         SELECT p.id, ?2, ?3 ${fresh}`,
-      )
-      .bind(targets, titleKey(title), title),
-    db
-      .prepare(
-        `UPDATE pages SET text = j.value ->> 2, excerpt = j.value ->> 3, version = version + 1,
-           title = coalesce(j.value ->> 4, title), title_key = coalesce(j.value ->> 5, title_key)
-         FROM json_each(?1) j
-         WHERE pages.id = j.value ->> 0 AND pages.version = j.value ->> 1
-         RETURNING pages.id`,
-      )
-      .bind(json),
-  ];
-  try {
-    const [, , updated] = await db.batch<{ id: string }>(statements);
-    return updated!.results.map((row) => row.id);
-  } catch (e) {
-    // 確かめたあとに、同じ名前のページができた。1つも書き換えていないので、読み直してやり直す
-    if (isDuplicate(e)) return [];
-    throw e;
-  }
+  const projectKeys = await projectKeysOf(db, projectId);
+  const result = await relinkAll(
+    db,
+    {
+      // 別のプロジェクトにあるページは、同じ人のものだけを、このプロジェクトを指すリンクに限って書き換える
+      sources: (after) =>
+        db
+          .prepare(
+            `SELECT p.id, p.project_id AS projectId, p.version, p.text
+             FROM pages p JOIN projects s ON s.id = p.project_id
+             WHERE p.id IN (
+                 SELECT l.page_id FROM links l JOIN pages q ON q.id = l.page_id
+                 WHERE l.target_key IN (SELECT value FROM json_each(?1)) AND q.project_id = ?3
+                   AND l.target_title <> ?6
+                 UNION
+                 SELECT page_id FROM project_links
+                 WHERE project_key IN (SELECT value FROM json_each(?2))
+                   AND target_key IN (SELECT value FROM json_each(?1)) AND target_title <> ?6)
+               AND s.user_id = (SELECT user_id FROM projects WHERE id = ?3)
+               AND p.id <> ?4 AND p.id > ?5
+             ORDER BY p.id LIMIT ${RELINK_PAGES}`,
+          )
+          .bind(
+            JSON.stringify([...keys]),
+            JSON.stringify([...projectKeys]),
+            projectId,
+            id,
+            after,
+            title,
+          ),
+      rewrite: (link, from) => {
+        if (link.title === null || !keys.has(titleKey(link.title))) return null;
+        if (link.type === "link") return from === projectId ? title : null;
+        return projectKeys.has(projectKey(link.project))
+          ? projectLinkText(link.project, title)
+          : null;
+      },
+      ownLinks: titleLinks(ownText.split("\n", 1)[0]!).map((link) => titleKey(link.title ?? "")),
+      begin: () => store([...old, title]),
+    },
+    onRelink,
+  );
+  if (result === "done") await store([title]);
+  return result === "more";
 }
 
 /** D1 の書き込み行数を抑えるため、増減したリンクだけを書き換える */
 async function updateLinks(db: D1Database, id: string, text: string): Promise<boolean> {
-  const wanted = new Map<string, string>();
-  for (const title of extractLinks(text.split("\n"))) {
-    const key = titleKey(title);
-    if (key && !wanted.has(key)) wanted.set(key, title);
-  }
+  const wanted = linkRows(text);
   const { results } = await db
-    .prepare("SELECT target_key AS key FROM links WHERE page_id = ?1")
+    .prepare(
+      `SELECT '' AS project, target_key AS key FROM links WHERE page_id = ?1
+       UNION ALL SELECT project_key, target_key FROM project_links WHERE page_id = ?1`,
+    )
     .bind(id)
-    .all<{ key: string }>();
-  const existing = new Set(results.map((r) => r.key));
-  const removed = [...existing].filter((key) => !wanted.has(key));
-  const added = [...wanted].filter(([key]) => !existing.has(key));
+    .all<Omit<LinkRow, "title">>();
+  const existing = new Set(results.map(rowKey));
+  const removed = results.filter((row) => !wanted.has(rowKey(row)));
+  const added = [...wanted.values()].filter((row) => !existing.has(rowKey(row)));
   if (!removed.length && !added.length) return false;
 
   // 1文ずつだとクエリ数の上限に近づくので、JSON で渡してまとめて処理する
+  const run = (rows: Omit<LinkRow, "title">[], sql: string) =>
+    rows.length ? [db.prepare(sql).bind(id, JSON.stringify(rows))] : [];
+  const own = (row: { project: string }) => !row.project;
+  const other = (row: { project: string }) => !!row.project;
   await db.batch([
-    db
-      .prepare(
-        `DELETE FROM links WHERE page_id = ?1
-         AND target_key IN (SELECT value FROM json_each(?2))`,
-      )
-      .bind(id, JSON.stringify(removed)),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO links (page_id, target_key, target_title)
-         SELECT ?1, value ->> 0, value ->> 1 FROM json_each(?2)`,
-      )
-      .bind(id, JSON.stringify(added)),
+    ...run(
+      removed.filter(own),
+      `DELETE FROM links WHERE page_id = ?1
+       AND target_key IN (SELECT value ->> 'key' FROM json_each(?2))`,
+    ),
+    ...run(
+      removed.filter(other),
+      `DELETE FROM project_links WHERE page_id = ?1 AND (project_key, target_key) IN
+         (SELECT value ->> 'project', value ->> 'key' FROM json_each(?2))`,
+    ),
+    ...run(
+      added.filter(own),
+      `INSERT OR IGNORE INTO links (page_id, target_key, target_title)
+       SELECT ?1, value ->> 'key', value ->> 'title' FROM json_each(?2)`,
+    ),
+    ...run(
+      added.filter(other),
+      `INSERT OR IGNORE INTO project_links (page_id, project_key, target_key, target_title)
+       SELECT ?1, value ->> 'project', value ->> 'key', value ->> 'title' FROM json_each(?2)`,
+    ),
   ]);
   return true;
 }

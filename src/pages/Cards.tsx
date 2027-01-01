@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { Link } from "../Link";
 import { pagePath } from "../router";
-import type { PageCard } from "../types";
+import type { OtherCard, PageCard } from "../types";
 import { isVideoThumbnail } from "../video";
 
-export function Cards({ project, pages }: { project: string; pages: PageCard[] }) {
+interface Props {
+  project: string;
+  /** 別のプロジェクトのページには、プロジェクト名も出す */
+  pages: (PageCard | OtherCard)[];
+}
+
+export function Cards({ project, pages }: Props) {
   return (
     <ul className="cards">
       {pages.map((p) => (
         <li key={p.id}>
-          <Link href={pagePath(project, p.title)} className="card">
+          <Link href={pagePath("project" in p ? p.project : project, p.title)} className="card">
+            {"project" in p && <small>{p.project}</small>}
             <strong>{p.title}</strong>
             <Preview page={p} />
           </Link>

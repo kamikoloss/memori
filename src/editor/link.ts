@@ -1,7 +1,7 @@
 import { startCompletion } from "@codemirror/autocomplete";
 import { type EditorState, type Extension, Facet, Prec } from "@codemirror/state";
 import { type Command, EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { isLinkable, linkEdit } from "../syntax";
+import { linkEdit, titleLinks } from "../syntax";
 import { cellLine, linksWorkAt } from "./decorations";
 
 /** カーソルのある行に、リンクを書けるか */
@@ -12,7 +12,7 @@ function canLink(state: EditorState): boolean {
   // タイトルでは、URL を囲んでもリンクにならない
   const selected = state.sliceDoc(from, to).trim();
   const title = line.number === 1 && !state.facet(cellLine);
-  if (title && selected && !isLinkable(selected)) return false;
+  if (title && selected && !titleLinks(`[${selected}]`).length) return false;
   return linksWorkAt(state, line.number);
 }
 

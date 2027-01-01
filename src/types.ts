@@ -7,6 +7,11 @@ export interface Project {
   name: string;
 }
 
+export interface RenameResponse extends Project {
+  /** リンク元の書き換えが残っている。同じ名前をもう一度送ると続きをする */
+  more: boolean;
+}
+
 export interface ProjectInfo {
   pageCount: number;
 }
@@ -51,9 +56,16 @@ export interface Related {
   hops: { title: string; pages: PageCard[] }[];
 }
 
+/** 別のプロジェクトにあるページ */
+export interface OtherCard extends PageCard {
+  project: string;
+}
+
 export interface PageResponse {
   page: Page | null;
   related: Related;
+  /** 別のプロジェクトにある、このページがリンクしている、またはこのページにリンクしているページ */
+  others: OtherCard[];
 }
 
 export interface PageListResponse {
