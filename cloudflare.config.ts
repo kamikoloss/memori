@@ -13,6 +13,7 @@ export default defineConfig({
     },
     env: {
       DB: bindings.d1({ id: "81bda680-da01-42a0-8161-c21a25c86f32", name: "memori" }),
+      IMAGES: bindings.r2({ name: "memori-images" }),
     },
   },
 });

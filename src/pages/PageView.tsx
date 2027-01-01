@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { Editor } from "../editor/Editor";
+import { Editor, type EditorHandle } from "../editor/Editor";
+import { IMAGE_TYPES } from "../image";
 import { navigate, pagePath, projectPath, replacePath, setLeaveGuard } from "../router";
 import { extractLinks, titleOf } from "../syntax";
 import type { Page, PageResponse, Related } from "../types";
@@ -111,6 +112,10 @@ function PageEditor({
   const [exists, setExists] = useState(page.version > 0);
   const saverRef = useRef<PageSaver>(null);
   const savedTitle = useRef(page.title);
+  const editorRef = useRef<EditorHandle>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const uploading = useRef(false);
+  const [imageError, setImageError] = useState("");
 
   useEffect(() => {
     document.title = `${page.title || "新しいページ"} - ${project}`;
@@ -134,11 +139,14 @@ function PageEditor({
     if (initialText !== page.text) saver.change(initialText);
 
     const removeGuard = setLeaveGuard(async () => {
+      if (uploading.current && !confirm("画像をアップロードしています。やめて移動しますか?")) {
+        return false;
+      }
       await saver.flush();
       return !saver.dirty || confirm("保存できていない変更があります。破棄して移動しますか?");
     });
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (saver.dirty) e.preventDefault();
+      if (saver.dirty || uploading.current) e.preventDefault();
     };
     const onVisibility = async () => {
       if (document.visibilityState === "hidden") {
@@ -146,9 +154,9 @@ function PageEditor({
         return;
       }
       // 別の端末で更新されていたら、編集を始める前に読み直す
-      if (saver.dirty || saver.savedVersion === 0) return;
+      if (saver.dirty || uploading.current || saver.savedVersion === 0) return;
       const res = await api.getPage(project, savedTitle.current).catch(() => null);
-      if (saverRef.current !== saver || saver.dirty) return;
+      if (saverRef.current !== saver || saver.dirty || uploading.current) return;
       if (res?.page?.id === page.id && res.page.version > saver.savedVersion) {
         onReload(res, savedTitle.current);
       }
@@ -201,6 +209,7 @@ function PageEditor({
         </div>
       )}
       <Editor
+        ref={editorRef}
         initialText={initialText}
         onChange={(text, titleEditing) => saverRef.current?.change(text, titleEditing)}
         onTitleEditing={(titleEditing) => saverRef.current?.setTitleEditing(titleEditing)}
@@ -209,9 +218,35 @@ function PageEditor({
           else void navigate(pagePath(project, title));
         }}
         getTitles={() => getTitles(project)}
+        imageHandlers={{
+          upload: async (file, signal) => (await api.uploadImage(project, file, signal)).path,
+          onUploading: (value) => {
+            uploading.current = value;
+          },
+          onError: setImageError,
+        }}
       />
       <footer className="page-footer">
-        <span role="status">{STATUS_TEXT[status]}</span>
+        <div>
+          <span role="status">{STATUS_TEXT[status]}</span>
+          {imageError && <p role="alert">{imageError}</p>}
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={IMAGE_TYPES.join(",")}
+          multiple
+          hidden
+          aria-label="追加する画像"
+          onChange={(e) => {
+            editorRef.current?.addImages([...(e.target.files ?? [])]);
+            // 同じ画像をもう一度選べるようにする
+            e.target.value = "";
+          }}
+        />
+        <button type="button" onClick={() => fileInput.current?.click()}>
+          画像を追加
+        </button>
         {exists && (
           <button type="button" onClick={remove}>
             ページを削除

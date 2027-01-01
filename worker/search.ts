@@ -1,3 +1,4 @@
+import { withoutImages } from "../src/image.ts";
 import { MAX_INDEXED_LENGTH, toIndex, toMatch } from "../src/search.ts";
 import type { PageCard, SearchResponse } from "../src/types.ts";
 
@@ -40,7 +41,7 @@ async function updateIndex(db: D1Database, projectId: string): Promise<boolean> 
   await db.batch(
     pages.flatMap(({ id, title, text, version }) => {
       const newline = text.indexOf("\n");
-      const body = newline < 0 ? "" : text.slice(newline);
+      const body = newline < 0 ? "" : withoutImages(text.slice(newline));
       return [
         db
           .prepare(

@@ -81,7 +81,7 @@ export function ProjectSettings({ project, onChange }: Props) {
       <form className="form" onSubmit={remove}>
         <h2>プロジェクトを削除</h2>
         <p>
-          {pageCount ? `中にある ${pageCount} 件のページも` : "中にあるページも"}
+          {pageCount ? `中にある ${pageCount} 件のページと、画像も` : "中にあるページと画像も"}
           すべて消えます。元に戻せません。
         </p>
         <label htmlFor="confirm-name">確認のため「{project}」と入力してください</label>

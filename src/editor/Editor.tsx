@@ -1,14 +1,20 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { notationKeymap } from "./commands";
 import { linkInput } from "./completion";
 import { notation } from "./decorations";
+import { abortUploads, addImages, type ImageHandlers, images } from "./images";
 import { linkShortcut } from "./link";
 import "./editor.css";
 
+export interface EditorHandle {
+  addImages: (files: File[]) => void;
+}
+
 interface Props {
+  ref?: Ref<EditorHandle>;
   /** 最初の内容。以後の変更は反映されないので、差し替えるときは key を変える */
   initialText: string;
   onChange: (text: string, titleEditing: boolean) => void;
@@ -17,15 +23,35 @@ interface Props {
   onOpenPage: (title: string, newTab: boolean) => void;
   /** リンク補完に出す、ほかのページのタイトル */
   getTitles: () => string[];
+  imageHandlers: ImageHandlers;
 }
 
-export function Editor({ initialText, onChange, onTitleEditing, onOpenPage, getTitles }: Props) {
+export function Editor({
+  ref,
+  initialText,
+  onChange,
+  onTitleEditing,
+  onOpenPage,
+  getTitles,
+  imageHandlers,
+}: Props) {
+  const viewRef = useRef<EditorView>(null);
   const host = useRef<HTMLDivElement>(null);
   const initial = useRef(initialText);
-  const handlers = useRef({ onChange, onTitleEditing, onOpenPage, getTitles });
+  const handlers = useRef({ onChange, onTitleEditing, onOpenPage, getTitles, imageHandlers });
   useEffect(() => {
-    handlers.current = { onChange, onTitleEditing, onOpenPage, getTitles };
+    handlers.current = { onChange, onTitleEditing, onOpenPage, getTitles, imageHandlers };
   });
+  const latestImageHandlers = useRef<ImageHandlers>({
+    upload: (...args) => handlers.current.imageHandlers.upload(...args),
+    onUploading: (uploading) => handlers.current.imageHandlers.onUploading(uploading),
+    onError: (message) => handlers.current.imageHandlers.onError(message),
+  });
+  useImperativeHandle(ref, () => ({
+    addImages: (files) => {
+      if (viewRef.current) addImages(viewRef.current, files, latestImageHandlers.current);
+    },
+  }));
 
   useEffect(() => {
     const view = new EditorView({
@@ -38,6 +64,7 @@ export function Editor({ initialText, onChange, onTitleEditing, onOpenPage, getT
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
           linkShortcut(),
+          images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),
           keymap.of([...notationKeymap, ...historyKeymap, ...defaultKeymap]),
@@ -52,7 +79,12 @@ export function Editor({ initialText, onChange, onTitleEditing, onOpenPage, getT
         ],
       }),
     });
-    return () => view.destroy();
+    viewRef.current = view;
+    return () => {
+      abortUploads(view);
+      viewRef.current = null;
+      view.destroy();
+    };
   }, []);
 
   return <div ref={host} className="editor" />;
