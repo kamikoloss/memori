@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "../Link";
 import { pagePath } from "../router";
 import type { PageCard } from "../types";
+import { isVideoThumbnail } from "../video";
 
 export function Cards({ project, pages }: { project: string; pages: PageCard[] }) {
   return (
@@ -18,11 +19,11 @@ export function Cards({ project, pages }: { project: string; pages: PageCard[] }
   );
 }
 
-/** 画像があれば画像を、なければ抜粋を出す。消された画像なども抜粋にする */
+/** 画像や動画があれば画像を、なければ抜粋を出す。消された画像なども抜粋にする */
 function Preview({ page: { image, excerpt } }: { page: PageCard }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (!image || image === broken) return <span>{excerpt}</span>;
-  return (
+  const img = (
     <img
       src={image}
       alt=""
@@ -32,4 +33,5 @@ function Preview({ page: { image, excerpt } }: { page: PageCard }) {
       onError={() => setBroken(image)}
     />
   );
+  return isVideoThumbnail(image) ? <span className="video">{img}</span> : img;
 }

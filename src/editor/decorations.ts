@@ -16,6 +16,7 @@ import {
   titleLinks,
   titleOf,
 } from "../syntax";
+import { videoThumbnail } from "../video";
 import { imageSize, rememberSize } from "./imageSize";
 
 const refresh = StateEffect.define<null>();
@@ -69,6 +70,33 @@ class ImageWidget extends WidgetType {
       view.requestMeasure();
     };
     return img;
+  }
+  override ignoreEvent() {
+    return false;
+  }
+}
+
+/** 大きさは CSS で決まっているので、読み込みの前後や失敗したときも行の高さが変わらない */
+class VideoWidget extends WidgetType {
+  constructor(
+    readonly id: string,
+    readonly href: string,
+  ) {
+    super();
+  }
+  override eq(other: VideoWidget) {
+    return other.href === this.href;
+  }
+  toDOM() {
+    const box = document.createElement("span");
+    box.className = "cm-video video";
+    box.dataset.href = this.href;
+    const img = document.createElement("img");
+    img.src = videoThumbnail(this.id, "large");
+    img.alt = this.href;
+    img.referrerPolicy = "no-referrer";
+    box.append(img);
+    return box;
   }
   override ignoreEvent() {
     return false;
@@ -138,11 +166,17 @@ function decorateInline(
         break;
       }
       case "image":
+      case "video": {
         // URL の文字に変わると行の高さが大きく変わるので、カーソルのある行でも画像のまま見せる。
         // 記法を手で打っている途中だけは、そのまま見せる
         if (n.from < head && head < n.to) syntax(n.from, n.to);
-        else out.push(Decoration.replace({ widget: new ImageWidget(n.src) }).range(n.from, n.to));
+        else {
+          const widget =
+            n.type === "image" ? new ImageWidget(n.src) : new VideoWidget(n.id, n.href);
+          out.push(Decoration.replace({ widget }).range(n.from, n.to));
+        }
         break;
+      }
       case "code":
         syntax(n.from, n.from + 1);
         out.push(inlineCode.range(n.from + 1, n.to - 1));
@@ -250,12 +284,12 @@ const decorationPlugin = ViewPlugin.fromClass(
   },
   {
     decorations: (p) => p.decorations,
-    // 画像は1文字のように扱う。カーソルは飛び越え、Backspace でまとめて消える
+    // 画像と動画は1文字のように扱う。カーソルは飛び越え、Backspace でまとめて消える
     provide: (plugin) =>
       EditorView.atomicRanges.of(
         (view) =>
           view.plugin(plugin)?.decorations.update({
-            filter: (_from, _to, value) => value.spec.widget instanceof ImageWidget,
+            filter: (_from, _to, value) => value.spec.widget !== undefined,
           }) ?? Decoration.none,
       ),
     eventObservers: {

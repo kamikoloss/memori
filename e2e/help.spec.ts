@@ -16,13 +16,18 @@ test("記法のヘルプの見え方が、エディターでの表示と合っ�
   );
   expect(examples.length).toBeGreaterThan(10);
 
-  // 画像は読み込めないので、画像として扱われることだけ確かめる
+  // 画像と動画は読み込めないので、画像や動画として扱われることだけ確かめる
   const image = examples.find(({ source }) => source.includes(".png"))!;
   await createPage(page.request, `ヘルプの画像\n${image.source}`);
   await page.goto(pagePath("ヘルプの画像"));
   await expect(line(page, 1).locator(".cm-image")).toHaveCount(1);
 
-  const others = examples.filter((e) => e !== image);
+  const video = examples.find(({ source }) => source.includes("youtu.be"))!;
+  await createPage(page.request, `ヘルプの動画\n${video.source}`);
+  await page.goto(pagePath("ヘルプの動画"));
+  await expect(line(page, 1).locator(".cm-video")).toHaveCount(1);
+
+  const others = examples.filter((e) => e !== image && e !== video);
   await createPage(page.request, `ヘルプの例\n${others.map((e) => e.source).join("\n")}`);
   await page.goto(pagePath("ヘルプの例"));
   let n = 1;
