@@ -6,6 +6,7 @@ import { notationKeymap } from "./commands";
 import { linkInput } from "./completion";
 import { notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
+import { linkShortcut } from "./link";
 import "./editor.css";
 
 export interface EditorHandle {
@@ -62,6 +63,7 @@ export function Editor({
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
+          linkShortcut(),
           images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),
