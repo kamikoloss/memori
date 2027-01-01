@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   timeout: 15_000,
-  use: { baseURL: "http://localhost:4173", browserName: "chromium" },
+  use: { baseURL: "http://localhost:4173", browserName: "chromium", serviceWorkers: "block" },
   webServer: {
     command: [
       `rm -rf ${STATE}`,

@@ -143,6 +143,13 @@ export async function getPageByTitle(
   };
 }
 
+/** タイトルが同じページ */
+export const findPage = (db: D1Database, projectId: string, title: string) =>
+  db
+    .prepare("SELECT id, text, version FROM pages WHERE project_id = ?1 AND title_key = ?2")
+    .bind(projectId, titleKey(title))
+    .first<Pick<Page, "id" | "text" | "version">>();
+
 const isDuplicate = (e: unknown) =>
   e instanceof Error && /UNIQUE constraint failed: pages\..*title_key/.test(e.message);
 
@@ -164,13 +171,14 @@ const findRow = (db: D1Database, projectId: string, id: string) =>
  */
 type OnRelink = (ids: string[], renamed: string[]) => Promise<void>;
 
-/** タイトルを変えたら、リンク元も書き換える */
+/** タイトルを変えたら、リンク元も書き換える。along は、本文と同じトランザクションで先に実行する */
 export async function savePage(
   db: D1Database,
   projectId: string,
   id: string,
   { text, baseVersion, titleEditing = false }: SaveRequest,
   onRelink: OnRelink,
+  along: D1PreparedStatement[] = [],
 ): Promise<SaveResponse> {
   const title = titleOf(text);
   const key = titleKey(title);
@@ -195,16 +203,15 @@ export async function savePage(
   const version = baseVersion + 1;
   const linkTitles = current?.linkTitles ?? JSON.stringify(titleEditing ? [] : [title]);
   try {
-    const { meta } = current
-      ? await db
+    const write = current
+      ? db
           .prepare(
             `UPDATE pages SET title = ?1, title_key = ?2, text = ?3, excerpt = ?4,
                version = ?5, updated_at = ?6, image = ?9
              WHERE id = ?7 AND version = ?8`,
           )
           .bind(title, key, text, excerptOf(text), version, now, id, baseVersion, imageOf(text))
-          .run()
-      : await db
+      : db
           .prepare(
             `INSERT INTO pages
                (id, title, title_key, text, excerpt, version, created_at, updated_at, project_id,
@@ -223,8 +230,8 @@ export async function savePage(
             projectId,
             linkTitles,
             imageOf(text),
-          )
-          .run();
+          );
+    const { meta } = (await db.batch([...along, write])).at(-1)!;
     // 読み取りから書き込みまでの間に、別の保存が先に入った
     if (!meta.changes) return conflict(await find());
   } catch (e) {

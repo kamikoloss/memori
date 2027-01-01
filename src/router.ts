@@ -68,6 +68,15 @@ export function useLocation(): Location {
 export const HELP_PATH = "/?help";
 export const KEYS_PATH = "/?keys";
 export const IMAGES_PATH = "/?images";
+export const MEMO_PATH = "/?memo";
+/** sw.js はこの URL に手を出さないので、期限が切れていれば Access のログイン画面になる */
+export const MEMO_LOGIN_PATH = "/?memo&login";
+/** 共有から開いたときは、題名と文章も付いてくる(public/manifest.webmanifest の share_target) */
+export const MEMO_PARAMS = ["memo-title", "memo", "memo-url"];
+export const isMemoPath = (path: string) => {
+  const params = new URLSearchParams(path.split("?")[1]);
+  return path.startsWith("/?") && MEMO_PARAMS.some((name) => params.has(name));
+};
 export const projectPath = (project: string) => `/${encodeURIComponent(project)}`;
 export const newPagePath = (project: string) => `${projectPath(project)}?new`;
 export const samplePath = (project: string) => `${projectPath(project)}?sample`;

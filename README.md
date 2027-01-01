@@ -61,6 +61,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/image.ts` アップロードした画像の種類、大きさ、URL の決まり
 - `src/video.ts` YouTube の URL の見分け方と、サムネイルの URL
 - `src/ytext.ts` `src/live.ts` 同時編集の文書の扱いと、WebSocket でやりとりするメッセージ
+- `src/memo.ts` メモの本文への入れ方。`src/memos.ts` は、送るまで端末に残しておく仕組み
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
   - `tables.ts` 表の画面と操作。`tableState.ts` は本文の中の表の位置と、表の外での編集から表を守る処理
@@ -71,6 +72,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
   - `NotationHelp.tsx` 記法のヘルプ(`/?help`)。プロジェクトの一覧のボタンから開く。記法を変えたらここも直す
   - `KeysHelp.tsx` 操作のヘルプ(`/?keys`)。ショートカットを変えたらここも直す
   - `session.ts` 開いているページを、ほかの画面と同じ内容に保つ。つながっていない間の編集も、ここで持っておく
+  - `MemoView.tsx` メモの入力画面(`/?memo`)。ホーム画面のアイコンや、ほかのアプリの共有からも開く
   - `ImageList.tsx` 画像の管理(`/?images`)。プロジェクトの一覧のボタンから開く
 - `worker/` API
   - `routes/` Void が URL に対応させるファイル。`api/[...path].ts` は `index.ts` の Hono アプリに渡すだけで、`api/live/` が WebSocket の入り口
@@ -79,8 +81,10 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
   - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる
   - `projects.ts` プロジェクトの一覧、作成、名前の変更、削除。URL のプロジェクトを使ってよい人か確かめる
   - `pages.ts` ページの読み書き。必ず URL のプロジェクトのものに絞る。タイトルを打ち終えたら、リンク元も書き換える
+  - `memos.ts` 日付のページへの追記。ページが無ければ作る
   - `images.ts` 画像の保存、配信、削除
   - `search.ts` 全文検索。索引の更新もここで行う
+- `public/` `manifest.webmanifest` はホーム画面に追加するための情報(`scripts/manifest.mjs` で作る)、`sw.js` はつながらないときもメモの入力画面を開くための Service Worker
 - `migrations/` D1 のテーブル定義
 
 ## プロジェクト
@@ -107,6 +111,15 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - D1 の本文を部屋を通さずに書き換えたら、`worker/rooms.ts` の `refreshRooms` で知らせる。`PUT /api/projects/:project/pages/:id` とリンクの書き換えはそうしている
 - つなぐときに、ログインしている人、ページの持ち主、接続元のサイトを確かめる
 - ページやプロジェクトを削除すると、開いている画面は編集できなくなり、書きかけをコピーできる。プロジェクトの名前を変えると、新しい URL に移る
+
+## メモ
+
+- Android の Chrome で「ホーム画面に追加」すると、アイコンの長押しから「メモを書く」を開け、ほかのアプリの共有先にも出る
+- 端末の日付のページ(`2027-01-02`)の末尾に、`06:40 内容` の行を足す。ページが無ければ作る。2行目からは1つ字下げし、空行は省く
+- 書いたメモは、先に端末(localStorage)に残してから送る。つながらないときやログインが切れているときは残しておき、つながったときや次に開いたときに、書いたときの日付と時刻で送る
+- メモごとに ID を付け、`memos` テーブルに本文と同じトランザクションで残す。送り直しても二重には入らない
+- マニフェストのアイコンは PNG を埋め込む。別のファイルにすると、Chrome は Cookie を付けずに取りに行き、Access に止められる。マニフェスト自体は `crossorigin="use-credentials"` で Cookie を付けて取る
+- Service Worker が受け持つのはメモの入力画面だけ。つながるときは必ず最新を取り、取れないときと3秒待っても来ないときだけ、残してある画面を使う。ほかの画面と API は素通しする
 
 ## 画像
 

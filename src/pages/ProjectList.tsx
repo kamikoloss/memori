@@ -3,7 +3,7 @@ import { ApiError, api } from "../api";
 import { Link } from "../Link";
 import { PlusIcon } from "../PlusIcon";
 import { normalizeProjectName, projectNameError } from "../project";
-import { HELP_PATH, IMAGES_PATH, KEYS_PATH, navigate, projectPath } from "../router";
+import { HELP_PATH, IMAGES_PATH, KEYS_PATH, MEMO_PATH, navigate, projectPath } from "../router";
 import type { Project } from "../types";
 
 interface Props {
@@ -72,6 +72,9 @@ export function ProjectList({ projects, onCreate }: Props) {
         {error && <p role="alert">{error}</p>}
       </form>
       <div className="menu">
+        <Link href={MEMO_PATH} className="button">
+          メモを書く
+        </Link>
         <Link href={HELP_PATH} className="button">
           記法のヘルプ
         </Link>

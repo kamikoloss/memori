@@ -433,3 +433,71 @@ header .button {
 .thumb a {
   margin-left: auto;
 }
+.memo p {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.memo > p:first-child {
+  margin: 0 0 16px;
+}
+.memo form p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.memo textarea,
+.memo select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  /* iPhone の Safari が画面を拡大しない大きさ */
+  font-size: 16px;
+}
+.memo textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.memo form div {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.memo select {
+  min-width: 0;
+  max-width: 240px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.memo ul {
+  margin: 24px -20px 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.memo li {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.memo li span {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memo small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.memo small a {
+  text-decoration: none;
+}

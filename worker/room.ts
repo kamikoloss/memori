@@ -293,6 +293,8 @@ export class PageRoom {
       this.base = Y.encodeStateAsUpdate(this.doc);
     } else if (this.base) {
       const base = docFrom(this.base);
+      // 同じ場所に入った文字は、番号の小さいほうが前になる。末尾で入力中の行に、足されたメモが割り込まないようにする
+      base.clientID = 0xfff00000 + Math.floor(Math.random() * 0x100000);
       const update = updateTo(base, text);
       this.base = Y.encodeStateAsUpdate(base);
       Y.applyUpdate(this.doc, update);
