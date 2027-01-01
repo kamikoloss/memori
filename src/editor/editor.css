@@ -136,6 +136,20 @@
   min-height: 0;
   aspect-ratio: var(--width) / var(--height);
 }
+/* 動画のサムネイル。large の上下の黒い帯は切り取る */
+.cm-video {
+  width: min(480px, 100%);
+  aspect-ratio: 16 / 9;
+  vertical-align: top;
+  background: var(--surface);
+  font-size: 12px;
+  text-indent: 0;
+}
+.cm-video img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 
 .cm-uploading {
   color: var(--muted);

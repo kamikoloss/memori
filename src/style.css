@@ -140,6 +140,40 @@ section h2 {
   min-height: 0;
   object-fit: contain;
 }
+/* 動画のサムネイル。画像と区別できるよう、再生の印を重ねる */
+.video {
+  display: inline-flex;
+  position: relative;
+  overflow: hidden;
+}
+.card .video {
+  flex: 1;
+  min-height: 0;
+}
+.card .video img {
+  min-width: 0;
+}
+.video::before,
+.video::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.video::before {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.65);
+}
+.video::after {
+  margin-left: 2px;
+  border: solid transparent;
+  border-width: 9px 0 9px 15px;
+  border-left-color: #fff;
+}
 .empty {
   padding: 48px 0;
   text-align: center;

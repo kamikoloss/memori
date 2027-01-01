@@ -1,4 +1,5 @@
 import { isImagePath } from "./image";
+import { videoAt, videoThumbnail } from "./video";
 
 /**
  * Scrapbox 風記法のパーサー。
@@ -36,10 +37,16 @@ export interface ImageNode extends Range {
   type: "image";
   src: string;
 }
+/** YouTube の動画。URL をそのまま書いたものと、[URL] だけのもの */
+export interface VideoNode extends Range {
+  type: "video";
+  id: string;
+  href: string;
+}
 export interface CodeNode extends Range {
   type: "code";
 }
-export type InlineNode = DecoNode | LinkNode | UrlNode | ImageNode | CodeNode;
+export type InlineNode = DecoNode | LinkNode | UrlNode | ImageNode | VideoNode | CodeNode;
 
 const URL_RE = /^https?:\/\/[^\s\]]+/;
 const IMAGE_RE = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?$/i;
@@ -85,6 +92,8 @@ function parseBracket(text: string, from: number, offset: number): InlineNode | 
 
   if (!inner.trim() || inner.includes("[")) return null;
   if (IMAGE_RE.test(inner) || isImagePath(inner)) return { type: "image", ...range, src: inner };
+  const video = videoAt(inner);
+  if (video?.url === inner) return { type: "video", ...range, id: video.id, href: video.url };
 
   // [https://... ラベル] / [ラベル https://...] / [https://...]
   const url = (href: string, start: number, length: number): UrlNode => {
@@ -114,9 +123,13 @@ export function parseInline(text: string, offset = 0): InlineNode[] {
     } else if (ch === "[") {
       node = parseBracket(text, i, offset);
     } else if (ch === "h" && text.startsWith("http", i)) {
-      const m = URL_RE.exec(text.slice(i));
-      if (m) {
-        const from = offset + i;
+      const rest = text.slice(i);
+      const from = offset + i;
+      const video = videoAt(rest);
+      const m = URL_RE.exec(rest);
+      if (video) {
+        node = { type: "video", from, to: from + video.url.length, id: video.id, href: video.url };
+      } else if (m) {
         const to = from + m[0].length;
         node = { type: "url", from, to, href: m[0], labelFrom: from, labelTo: to };
       }
@@ -231,7 +244,7 @@ export function linkEdit(
   to = from + text.length;
   if (!empty && !text) return null;
 
-  const isLink = (n: InlineNode) => n.type === "link" || n.type === "url" || n.type === "image";
+  const isLink = (n: InlineNode) => n.type !== "code" && n.type !== "deco";
   // 途中で切ると壊れるもの
   const cut = leavesIn(parseInline(line)).find(
     (n) => (n.from < from && from < n.to) || (n.from < to && to < n.to),
@@ -304,13 +317,15 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
   return out + text.slice(pos, to);
 }
 
-/** 一覧に出す画像。本文の最初の画像の URL を返す */
+/** 一覧に出す画像。本文の最初の画像か、動画のサムネイルの URL を返す */
 export function imageOf(text: string): string | null {
   const lines = text.split("\n");
   for (const [i, info] of classifyLines(lines).entries()) {
     if (!hasInline(info)) continue;
-    const image = leavesIn(parseInline(lines[i]!)).find((n) => n.type === "image");
-    if (image) return image.src;
+    for (const n of leavesIn(parseInline(lines[i]!))) {
+      if (n.type === "image") return n.src;
+      if (n.type === "video") return videoThumbnail(n.id, "small");
+    }
   }
   return null;
 }
