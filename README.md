@@ -61,6 +61,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/image.ts` アップロードした画像の種類、大きさ、URL の決まり
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
+  - `link.ts` Ctrl+K(Mac は ⌘K)と、スマホの [ ] ボタンでリンクを作る
   - `images.ts` 画像の貼り付け、ドラッグ、アップロード中の表示
 - `src/PageBox.tsx` ヘッダーの入力欄。検索と、新しいページのタイトルの入力を兼ねる
 - `src/pages/` 一覧とページの画面

@@ -4,6 +4,7 @@ import {
   excerptOf,
   extractLinks,
   isLinkable,
+  linkEdit,
   parseInline,
   renameLinks,
   titleKey,
@@ -136,4 +137,35 @@ it.each([
   ["https://example.com", false],
 ])("isLinkable(%s) は %s", (title, expected) => {
   expect(isLinkable(title)).toBe(expected);
+});
+
+describe("linkEdit", () => {
+  /** 《 》 が選択範囲、| がカーソル */
+  const apply = (marked: string) => {
+    const bar = marked.indexOf("|");
+    const from = bar >= 0 ? bar : marked.indexOf("《");
+    const to = bar >= 0 ? bar : marked.indexOf("》") - 1;
+    const line = marked.replace(/[|《》]/g, "");
+    const edit = linkEdit(line, from, to);
+    if (!edit) return null;
+    const text = line.slice(0, edit.from) + edit.insert + line.slice(edit.to);
+    return `${text.slice(0, edit.cursor)}|${text.slice(edit.cursor)}`;
+  };
+
+  it.each([
+    ["前《買い物》後", "前[買い物]|後"],
+    ["前《 買い物 》後", "前 [買い物]| 後"],
+    ["[* 《太字》]", "[* [太字]|]"],
+    ["《例 https://example.com》", "[例 https://example.com]|"],
+    ["前|後", "前[|]後"],
+    ["|  項目", "  [|]項目"],
+    ["前[|]後", "前|後"],
+    ["前[買|い物]後", "前[買い物]|後"],
+    ["[買い物|]", "[買い物]|"],
+  ])("%s → %s", (before, after) => expect(apply(before)).toBe(after));
+
+  it.each(["[買《い》物]", "[《買い物》]", "《[買い物]》", "前[買《い物]後》", "`a|b`", "a《  》b"])(
+    "%s は変えない",
+    (before) => expect(apply(before)).toBeNull(),
+  );
 });
