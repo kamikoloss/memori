@@ -1,0 +1,144 @@
+import { type Browser, expect, type Page } from "@playwright/test";
+import { api, createPage, fetchText, line, pagePath, signIn, test } from "./helpers";
+
+/** 1x1 の PNG */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const PATH = String.raw`\[/api/images/[0-9a-f-]{32,36}/[0-9a-f]{32}\.png\]`;
+const file = (name = "a.png", mimeType = "image/png") => ({
+  name,
+  mimeType,
+  buffer: Buffer.from(PNG, "base64"),
+});
+
+/** 画像を貼り付ける、または落とす */
+const give = (page: Page, event: "paste" | "drop", n: number, text = "") =>
+  line(page, n).evaluate(
+    (el, { event, png, text }) => {
+      const data = new DataTransfer();
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      data.items.add(new File([bytes], "a.png", { type: "image/png" }));
+      if (text) data.setData("text/plain", text);
+      const { right: clientX, top, height } = el.getBoundingClientRect();
+      const at = { clientX: clientX - 1, clientY: top + height / 2 };
+      const init = { bubbles: true, cancelable: true };
+      el.dispatchEvent(
+        event === "paste"
+          ? new ClipboardEvent("paste", { ...init, clipboardData: data })
+          : new DragEvent("drop", { ...init, ...at, dataTransfer: data }),
+      );
+    },
+    { event, png: PNG, text },
+  );
+
+const loaded = (page: Page, n = 0) =>
+  expect
+    .poll(() =>
+      page.locator("img.cm-image").nth(n).evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(1);
+
+async function asOther(browser: Browser, run: (page: Page) => Promise<void>) {
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other);
+  await run(other);
+  await other.context().close();
+}
+
+test("貼り付けた画像が表示され、保存される", async ({ page }) => {
+  await createPage(page.request, "写真\n本文");
+  await page.goto(pagePath("写真"));
+  await line(page, 1).click();
+  await page.keyboard.press("End");
+  await give(page, "paste", 1);
+  await loaded(page);
+  await page.keyboard.type("続き");
+  await expect
+    .poll(() => fetchText(page, "写真"))
+    .toMatch(new RegExp(`^写真\n本文${PATH}\n続き$`));
+  await page.reload();
+  await loaded(page);
+});
+
+test("文字も一緒に貼り付けられたら、文字を優先する", async ({ page }) => {
+  await createPage(page.request, "表\n");
+  await page.goto(pagePath("表"));
+  await line(page, 1).click();
+  await give(page, "paste", 1, "1\t2");
+  await expect.poll(() => fetchText(page, "表")).toBe("表\n1\t2");
+});
+
+test("落とした位置に入り、アップロード中に打った文字も残る", async ({ page }) => {
+  await createPage(page.request, "写真\n一\n二");
+  await page.goto(pagePath("写真"));
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/images", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await line(page, 2).click();
+  await give(page, "drop", 1);
+  await expect(page.getByText("画像をアップロード中…")).toBeVisible();
+  await page.keyboard.press("End");
+  await page.keyboard.type("三");
+  release();
+  await loaded(page);
+  await expect
+    .poll(() => fetchText(page, "写真"))
+    .toMatch(new RegExp(`^写真\n一${PATH}\n二三$`));
+});
+
+test("選んだ画像を末尾に追加し、使えないものは理由を出す", async ({ page }) => {
+  await createPage(page.request, "写真\n本文");
+  await page.goto(pagePath("写真"));
+  const input = page.getByLabel("追加する画像");
+  await input.setInputFiles([file("a.svg", "image/svg+xml")]);
+  await expect(page.getByRole("alert")).toContainText("追加できる画像は");
+  await input.setInputFiles([file(), file("b.png")]);
+  await loaded(page, 1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect
+    .poll(() => fetchText(page, "写真"))
+    .toMatch(new RegExp(`^写真\n本文\n${PATH}\n${PATH}$`));
+});
+
+test("アップロードに失敗したら知らせ、本文は変えない", async ({ page }) => {
+  await createPage(page.request, "写真\n本文");
+  await page.goto(pagePath("写真"));
+  await page.route("**/images", (route) => route.abort());
+  await page.getByLabel("追加する画像").setInputFiles([file()]);
+  await expect(page.getByRole("alert")).toContainText("アップロードできませんでした");
+  await expect(page.getByText("画像をアップロード中…")).toHaveCount(0);
+  await expect(line(page, 1)).toHaveText("本文");
+});
+
+test("ほかの人には見えず、プロジェクトを消すと画像も消える", async ({ page, browser }) => {
+  const { request } = page;
+  const post = (type: string, by = page, data = file().buffer) =>
+    by.request.post(api("/images"), { headers: { "Content-Type": type }, data });
+  const res = await post("image/png");
+  expect(res.status()).toBe(201);
+  const { path } = await res.json();
+  const image = await request.get(path);
+  expect(image.headers()).toMatchObject({
+    "content-type": "image/png",
+    "cache-control": "private, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff",
+  });
+  expect((await image.body()).equals(file().buffer)).toBe(true);
+
+  await asOther(browser, async (other) => {
+    expect((await other.request.get(path)).status()).toBe(404);
+    expect((await post("image/png", other)).status()).toBe(404);
+  });
+  expect((await post("text/html")).status()).toBe(400);
+  expect((await post("image/png", page, Buffer.alloc(0))).status()).toBe(400);
+  expect((await post("image/png", page, Buffer.alloc(20 * 1024 * 1024 + 1))).status()).toBe(400);
+
+  const headers = { Origin: "http://localhost:4173" };
+  expect((await request.delete(api(""), { headers })).status()).toBe(204);
+  expect((await request.get(path)).status()).toBe(404);
+});

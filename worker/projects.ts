@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { projectKey } from "../src/project.ts";
 import type { Project } from "../src/types.ts";
 import type { AppEnv } from "./access.ts";
+import { deleteImages } from "./images.ts";
 
 export type ProjectEnv = AppEnv & { Variables: { projectId: string } };
 
@@ -51,15 +52,30 @@ export async function renameProject(
   return meta.changes ? { name } : null;
 }
 
-/** 中のページもすべて消す。リンクと検索の索引は、ページと一緒に消える */
-export async function deleteProject(db: D1Database, id: string): Promise<void> {
+/** 中のページと画像もすべて消す。リンクと検索の索引は、ページと一緒に消える */
+export async function deleteProject(
+  db: D1Database,
+  bucket: R2Bucket,
+  id: string,
+): Promise<void> {
+  // 先にプロジェクトを消すと、画像の削除に失敗したときに、消し直せない画像が残る
+  await deleteImages(bucket, id);
   await db.batch([
     db.prepare("DELETE FROM pages WHERE project_id = ?1").bind(id),
     db.prepare("DELETE FROM projects WHERE id = ?1").bind(id),
   ]);
 }
 
-/** URL のプロジェクトを使ってよい人か確かめる。共有を作るときは、ここの条件を広げる */
+/** 画像の URL のように、名前ではなく ID で指定されたプロジェクトを使ってよい人か確かめる */
+export async function canUseProject(db: D1Database, userId: string, id: string): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM projects WHERE id = ?1 AND user_id = ?2")
+    .bind(id, userId)
+    .first();
+  return row !== null;
+}
+
+/** URL のプロジェクトを使ってよい人か確かめる。共有を作るときは、ここと canUseProject の条件を広げる */
 export const requireProject = createMiddleware<ProjectEnv>(async (c, next) => {
   const row = await c.env.DB.prepare("SELECT id FROM projects WHERE name_key = ?1 AND user_id = ?2")
     .bind(projectKey(c.req.param("project") ?? ""), c.get("userId"))

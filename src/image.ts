@@ -1,0 +1,42 @@
+/** アップロードした画像の決まり。本文には `[/api/images/プロジェクトの ID/ファイル名]` と書く */
+
+/** SVG はスクリプトを含められるので受け付けない */
+const EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+export const IMAGE_TYPES = Object.keys(EXTENSIONS);
+export const MAX_IMAGE_MB = 20;
+
+const FILE = `[0-9a-f]{32}\\.(?:${Object.values(EXTENSIONS).join("|")})`;
+const FILE_RE = new RegExp(`^${FILE}$`);
+const PATH = `/api/images/[0-9a-f-]{32,36}/${FILE}`;
+const PATH_RE = new RegExp(`^${PATH}$`);
+const NOTATION_RE = new RegExp(`\\[${PATH}\\]`, "g");
+
+/** 受け付けない画像なら、その理由を返す */
+export function imageError(type: string, size: number): string | null {
+  if (!Object.hasOwn(EXTENSIONS, type)) {
+    return "追加できる画像は PNG、JPEG、GIF、WebP、AVIF です";
+  }
+  if (!size) return "画像が空です";
+  return size > MAX_IMAGE_MB * 1024 * 1024 ? `画像は1枚 ${MAX_IMAGE_MB}MB までです` : null;
+}
+
+export const newImageFile = (type: string) =>
+  `${crypto.randomUUID().replaceAll("-", "")}.${EXTENSIONS[type]}`;
+
+/** ファイル名から画像の種類を返す。正しいファイル名でなければ null */
+export function imageTypeOf(file: string): string | null {
+  if (!FILE_RE.test(file)) return null;
+  return IMAGE_TYPES.find((type) => file.endsWith(`.${EXTENSIONS[type]}`)) ?? null;
+}
+
+export const imagePath = (projectId: string, file: string) => `/api/images/${projectId}/${file}`;
+export const isImagePath = (text: string) => PATH_RE.test(text);
+
+/** 検索の索引に、画像の URL を入れないために使う */
+export const withoutImages = (text: string) => text.replace(NOTATION_RE, " ");

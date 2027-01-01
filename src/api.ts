@@ -70,4 +70,11 @@ export const api = {
     request<SaveResponse>(inProject(project, `/pages/${id}`), json("PUT", body)),
   deletePage: (project: string, id: string) =>
     request<void>(inProject(project, `/pages/${id}`), { method: "DELETE" }),
+  uploadImage: (project: string, file: File, signal: AbortSignal) =>
+    request<{ path: string }>(inProject(project, "/images"), {
+      method: "POST",
+      headers: { "Content-Type": file.type },
+      body: file,
+      signal,
+    }),
 };
