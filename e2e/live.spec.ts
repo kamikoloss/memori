@@ -90,14 +90,14 @@ test("つながっていない間に両方で編集しても、戻ったら混�
   await phone.keyboard.type("あ");
   await expect(line(page, 2)).toHaveText("2行目あ");
 
-  setOnline(false);
+  await setOnline(false);
   await line(page, 1).click();
   await page.keyboard.press("End");
   await page.keyboard.type("電車の中");
   await expect(page.getByRole("status")).toContainText("接続が切れています");
   await phone.keyboard.type("い");
   await expect.poll(() => fetchText(page, title)).toBe(`${title}\n1行目\n2行目あい`);
-  setOnline(true);
+  await setOnline(true);
   const expected = `${title}\n1行目電車の中\n2行目あい`;
   await expect.poll(() => fetchText(page, title), { timeout: 10_000 }).toBe(expected);
   await expect(line(page, 2)).toHaveText("2行目あい");
