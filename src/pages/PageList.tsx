@@ -3,8 +3,19 @@ import { api } from "../api";
 import { Link } from "../Link";
 import type { PageListResponse } from "../types";
 import { Cards } from "./Cards";
+import { SearchResults, useSearch } from "./Search";
 
 export function PageList() {
+  const { query, box } = useSearch();
+  return (
+    <main className="wide">
+      {box}
+      {query ? <SearchResults query={query} /> : <AllPages />}
+    </main>
+  );
+}
+
+function AllPages() {
   const [list, setList] = useState<PageListResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -28,7 +39,7 @@ export function PageList() {
   }, []);
 
   return (
-    <main className="wide">
+    <>
       {list && <Cards pages={list.pages} />}
       {list?.pages.length === 0 && (
         <div className="empty">
@@ -54,6 +65,6 @@ export function PageList() {
           </button>
         </p>
       )}
-    </main>
+    </>
   );
 }

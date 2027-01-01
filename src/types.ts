@@ -36,6 +36,14 @@ export interface PageListResponse {
   next: string | null;
 }
 
+export interface SearchResponse {
+  pages: PageCard[];
+  /** 多すぎて返しきれなかった */
+  more: boolean;
+  /** まだ索引に入っていないページがある。もう一度探すと続きが入る */
+  indexing: boolean;
+}
+
 export interface SaveRequest {
   text: string;
   /** 編集の元にした version。新規作成は 0 */
