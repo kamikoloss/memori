@@ -14,25 +14,38 @@
   caret-color: var(--accent);
 }
 
-/* インデント: 空白1文字を --step 幅で見せ、折り返しは本文の頭に揃える */
+/*
+ * インデント: 空白1文字を --step 幅で見せ、折り返しは本文の頭に揃える。
+ * 空白の左に余白を置き、空の行でもカーソルが記号の後ろに出るようにする。
+ * 変換中の文字は空白と同じ要素に入るので、幅を固定せず、幅は広がるままにする。
+ * 余白と空白の合計が --step を超えると字下げが広がるため、空白の幅に合わせて余白を変える。
+ */
 .editor .cm-line {
   padding: 0 0 0 calc(var(--indent, 0) * var(--step));
   text-indent: calc(var(--indent, 0) * var(--step) * -1);
 }
 .cm-indent {
   display: inline-block;
+  box-sizing: border-box;
   position: relative;
-  width: var(--step);
-  height: 1.8em;
+  min-width: var(--step);
+  min-height: 1.8em;
+  padding-left: calc(var(--step) - 0.35em);
   vertical-align: top;
   text-indent: 0;
-  overflow: hidden;
+  tab-size: 1;
+}
+.cm-l-code .cm-indent {
+  padding-left: calc(var(--step) - 0.65em);
+}
+.editor .cm-indent-wide {
+  padding-left: calc(var(--step) - 1em);
 }
 .cm-bullet::after {
   content: "";
   position: absolute;
   top: 0.7em;
-  right: 0.55em;
+  left: calc(var(--step) - 0.93em);
   width: 0.38em;
   height: 0.38em;
   border-radius: 50%;

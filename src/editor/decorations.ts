@@ -46,10 +46,17 @@ const hidden = Decoration.replace({});
 const inlineCode = Decoration.mark({ class: "cm-inline-code" });
 const syntaxMark = Decoration.mark({ class: "cm-syntax" });
 // 隣り合う空白が1つの span にまとめられないよう、偶奇で属性を変える
-const indentMarks = [0, 1].map((n) =>
-  Decoration.mark({ class: "cm-indent", attributes: { "data-n": String(n) } }),
-);
-const bulletMark = Decoration.mark({ class: "cm-indent cm-bullet" });
+const indentMarks = (cls: string) =>
+  [0, 1].map((n) => Decoration.mark({ class: cls, attributes: { "data-n": String(n) } }));
+const narrowMarks = {
+  indent: indentMarks("cm-indent"),
+  bullet: Decoration.mark({ class: "cm-indent cm-bullet" }),
+};
+/** 全角空白のインデント */
+const wideMarks = {
+  indent: indentMarks("cm-indent cm-indent-wide"),
+  bullet: Decoration.mark({ class: "cm-indent cm-indent-wide cm-bullet" }),
+};
 
 function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration>[]) {
   const syntax = (from: number, to: number) => {
@@ -127,7 +134,8 @@ function buildDecorations(view: EditorView, activeLine: number): DecorationSet {
       );
       for (let i = 0; i < indent; i++) {
         const bullet = i === indent - 1 && kind !== "code";
-        const mark = bullet ? bulletMark : indentMarks[i % 2]!;
+        const marks = line.text[i] === "\u3000" ? wideMarks : narrowMarks;
+        const mark = bullet ? marks.bullet : marks.indent[i % 2]!;
         out.push(mark.range(line.from + i, line.from + i + 1));
       }
       if (kind === "text" || kind === "quote") {
