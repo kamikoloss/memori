@@ -14,6 +14,8 @@ export interface Page {
   /** 保存のたびに 1 増える。0 は未保存 */
   version: number;
   updatedAt: number;
+  /** false なら、タイトル変更に伴うリンク元の書き換えが残っている */
+  linksSettled: boolean;
 }
 
 export interface Related {
@@ -46,11 +48,16 @@ export interface SaveRequest {
   text: string;
   /** 編集の元にした version。新規作成は 0 */
   baseVersion: number;
+  /** タイトルを入力している途中。リンク元の書き換えは、false で保存するまで待つ */
+  titleEditing?: boolean;
 }
 
 export type SaveResponse =
-  /** related は、リンクかタイトルが変わったときだけ入る */
-  | { ok: true; version: number; updatedAt: number; related?: Related }
+  /**
+   * related は、リンクかタイトルが変わったときだけ入る。
+   * more は、リンク元の書き換えが残っていて、もう一度同じ内容を送ると続きをすることを示す
+   */
+  | { ok: true; version: number; updatedAt: number; related?: Related; more?: boolean }
   /** 別の場所で更新された。page が null なら削除された */
   | { ok: false; reason: "conflict"; page: Page | null }
   /** 同じタイトルの別ページがある */

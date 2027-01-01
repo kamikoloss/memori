@@ -82,7 +82,11 @@ test("編集と削除に追従する", async ({ page }) => {
   await expect.poll(() => titles(request, "シチュー")).toEqual(["献立"]);
   expect(await titles(request, "カレー")).toEqual([]);
 
-  await request.put(`/api/pages/${id}`, { data: { text: "夕食\nシチュー", baseVersion: 2 } });
+  const { page: saved } = await (
+    await request.get(`/api/page?title=${encodeURIComponent("献立")}`)
+  ).json();
+  const data = { text: "夕食\nシチュー", baseVersion: saved.version };
+  expect(await (await request.put(`/api/pages/${id}`, { data })).json()).toMatchObject({ ok: true });
   expect(await titles(request, "夕食")).toEqual(["夕食"]);
   expect(await titles(request, "献立")).toEqual([]);
 
@@ -92,6 +96,16 @@ test("編集と削除に追従する", async ({ page }) => {
   await createPage(request, "別のページ\nうどん");
   expect(await titles(request, "うどん")).toEqual(["別のページ"]);
   expect(await titles(request, "シチュー")).toEqual([]);
+});
+
+test("タイトル変更で書き換わったリンク元も、新しい内容で見つかる", async ({ page }) => {
+  const { request } = page;
+  const id = await createPage(request, "旧題\n");
+  await createPage(request, "リンク元\n[旧題] を見る");
+  expect(await titles(request, "旧題")).toEqual(["旧題", "リンク元"]);
+  await request.put(`/api/pages/${id}`, { data: { text: "新題\n", baseVersion: 1 } });
+  expect(await titles(request, "新題")).toEqual(["新題", "リンク元"]);
+  expect(await titles(request, "旧題")).toEqual([]);
 });
 
 test("まだ索引に無いページが多くても、続けて探すとすべて見つかる", async ({ page }) => {

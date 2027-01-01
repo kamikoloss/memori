@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { classifyLines, excerptOf, extractLinks, parseInline, titleKey, titleOf } from "./syntax";
+import {
+  classifyLines,
+  excerptOf,
+  extractLinks,
+  isLinkable,
+  parseInline,
+  renameLinks,
+  titleKey,
+  titleOf,
+} from "./syntax";
 
 describe("parseInline", () => {
   it("ページリンクの位置とタイトルを返す", () => {
@@ -81,4 +90,50 @@ it("excerptOf は記法を取り除く", () => {
   expect(excerptOf("題\n\n [* 太字と[リンク]] `x`\n[https://example.com 例] #タグ")).toBe(
     "太字とリンク x\n例 #タグ",
   );
+});
+
+describe("renameLinks", () => {
+  const rename = (body: string, to = "新", from = "旧 名") =>
+    renameLinks(`題\n${body}`, new Set([titleKey(from)]), to).slice(2);
+
+  it("リンクだけを書き換え、同じ文字列やコードは変えない", () => {
+    expect(rename("旧 名 [旧 名] [旧 名2] `[旧 名]`\n> [* 太字 [旧 名]]")).toBe(
+      "旧 名 [新] [旧 名2] `[旧 名]`\n> [* 太字 [新]]",
+    );
+    expect(rename("code:x\n [旧 名]\n[旧 名]")).toBe("code:x\n [旧 名]\n[新]");
+    expect(renameLinks("[旧]\n[旧]", new Set(["旧"]), "新")).toBe("[旧]\n[新]");
+  });
+
+  it("表記が違っても同じページへのリンクなら書き換える", () => {
+    expect(rename("[ＡＢＣ　x] [ abc X ]", "新", "abc x")).toBe("[新] [新]");
+  });
+
+  it("外部リンクのラベルは変えない", () => {
+    expect(rename("[旧 https://example.com]", "新", "旧")).toBe("[旧 https://example.com]");
+  });
+
+  it("タグは、タグにできないタイトルならリンクにする", () => {
+    expect(rename("#旧 #旧い a#旧", "新", "旧")).toBe("#新 #旧い a#旧");
+    expect(rename("[* #旧] x", "新 名", "旧")).toBe("[* [新 名]] x");
+  });
+
+  it("$ を含むタイトルもそのまま入る", () => {
+    expect(rename("[旧 名]", "$& $1")).toBe("[$& $1]");
+  });
+
+  it("記法が崩れるなら変えない", () => {
+    expect(rename("a` [旧 名]", "b`c")).toBe("a` [旧 名]");
+    expect(rename("[旧 名]", "b`c")).toBe("[b`c]");
+  });
+});
+
+it.each([
+  ["設計 メモ", true],
+  ["a`b", true],
+  ["案 [仮]", false],
+  ["a]", false],
+  ["* 重要", false],
+  ["https://example.com", false],
+])("isLinkable(%s) は %s", (title, expected) => {
+  expect(isLinkable(title)).toBe(expected);
 });

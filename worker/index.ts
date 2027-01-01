@@ -4,10 +4,16 @@ import { HTTPException } from "hono/http-exception";
 import { titleOf } from "../src/syntax.ts";
 import type { SaveRequest } from "../src/types.ts";
 import { type AppEnv, auth, requireUser } from "./auth.ts";
-import { deletePage, getPageByTitle, listPages, listTitles, savePage } from "./pages.ts";
+import {
+  deletePage,
+  getPageByTitle,
+  listPages,
+  listTitles,
+  MAX_TEXT_LENGTH,
+  savePage,
+} from "./pages.ts";
 import { searchPages } from "./search.ts";
 
-const MAX_TEXT_LENGTH = 500_000;
 const MAX_TITLE_LENGTH = 200;
 const MAX_QUERY_LENGTH = 100;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -17,7 +23,7 @@ const app = new Hono<AppEnv>().basePath("/api");
 const badRequest = (message: string) => new HTTPException(400, { message });
 
 function parseSave(body: unknown): SaveRequest {
-  const { text, baseVersion } = (body ?? {}) as Record<string, unknown>;
+  const { text, baseVersion, titleEditing } = (body ?? {}) as Record<string, unknown>;
   if (typeof text !== "string") throw badRequest("text が必要です");
   if (!Number.isSafeInteger(baseVersion) || (baseVersion as number) < 0) {
     throw badRequest("baseVersion が不正です");
@@ -26,7 +32,7 @@ function parseSave(body: unknown): SaveRequest {
   const title = titleOf(text);
   if (!title) throw badRequest("タイトルが空です");
   if (title.length > MAX_TITLE_LENGTH) throw badRequest("タイトルが長すぎます");
-  return { text, baseVersion: baseVersion as number };
+  return { text, baseVersion: baseVersion as number, titleEditing: titleEditing === true };
 }
 
 function pageId(id: string): string {

@@ -173,22 +173,62 @@ export function classifyLines(lines: Iterable<string>): LineInfo[] {
   return result;
 }
 
+const hasLinks = ({ kind }: LineInfo) => kind === "text" || kind === "quote";
+
+/** 1行の中のページリンクとタグを、装飾の中も含めて出現順に返す */
+function linksIn(nodes: InlineNode[]): (LinkNode | TagNode)[] {
+  return nodes.flatMap((n) => {
+    if (n.type === "link" || n.type === "tag") return [n];
+    return n.type === "deco" ? linksIn(n.children) : [];
+  });
+}
+
 /** 文書内のページリンクとタグのタイトルを、出現順・重複なしで返す */
 export function extractLinks(lines: Iterable<string>): string[] {
   const all = [...lines];
   const infos = classifyLines(all);
   const titles = new Set<string>();
-  const visit = (nodes: InlineNode[]) => {
-    for (const n of nodes) {
-      if (n.type === "link" || n.type === "tag") titles.add(n.title);
-      else if (n.type === "deco") visit(n.children);
-    }
-  };
   all.forEach((text, i) => {
-    const { kind } = infos[i]!;
-    if (kind === "text" || kind === "quote") visit(parseInline(text));
+    if (!hasLinks(infos[i]!)) return;
+    for (const link of linksIn(parseInline(text))) titles.add(link.title);
   });
   return [...titles];
+}
+
+/** `[タイトル]` と書いてリンクになるか。`[` を含むものや URL などはリンクにできない */
+export function isLinkable(title: string): boolean {
+  const [node, ...rest] = parseInline(`[${title}]`);
+  return node?.type === "link" && node.title === title && !rest.length;
+}
+
+/**
+ * from(titleKey の集合)へのリンクとタグを、to へのリンクに書き換える。
+ * 書き換えると記法が崩れる行があるときは、何も変えずに元の文書を返す。
+ */
+export function renameLinks(text: string, from: ReadonlySet<string>, to: string): string {
+  const tag = `#${to}`;
+  const canTag = TAG_RE.exec(tag)?.[0] === tag;
+  const matches = (link: LinkNode | TagNode) => from.has(titleKey(link.title));
+  const lines = text.split("\n");
+  const infos = classifyLines(lines);
+  for (const [i, line] of lines.entries()) {
+    if (!hasLinks(infos[i]!)) continue;
+    const links = linksIn(parseInline(line));
+    if (!links.some(matches)) continue;
+    let out = "";
+    let pos = 0;
+    for (const link of links.filter(matches)) {
+      out += line.slice(pos, link.from) + (link.type === "tag" && canTag ? tag : `[${to}]`);
+      pos = link.to;
+    }
+    out += line.slice(pos);
+    // タイトルに含まれる ` が、行内の別の ` と対になることがある
+    const expected = links.map((link) => (matches(link) ? to : link.title));
+    const actual = linksIn(parseInline(out)).map((link) => link.title);
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) return text;
+    lines[i] = out;
+  }
+  return lines.join("\n");
 }
 
 /** ページのタイトルは本文の1行目 */

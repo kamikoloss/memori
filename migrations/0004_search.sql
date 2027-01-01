@@ -9,7 +9,7 @@ CREATE VIRTUAL TABLE page_search USING fts5 (
   tokenize = "ascii tokenchars '!""#$%&''()*+,-./:;<=>?@[\]^_`{|}~'"
 );
 
--- どのページのどの versionを索引に入れたか。pages と version が違えば、次の検索で入れ直す。
+-- どのページのどの version を索引に入れたか。pages と version が違えば、次の検索で入れ直す。
 -- 既存のページはここに行が無いので、最初の検索で索引に入る
 CREATE TABLE page_search_state (
   id INTEGER PRIMARY KEY, -- page_search の rowid

@@ -10,18 +10,20 @@ import "./editor.css";
 interface Props {
   /** 最初の内容。以後の変更は反映されないので、差し替えるときは key を変える */
   initialText: string;
-  onChange: (text: string) => void;
+  onChange: (text: string, titleEditing: boolean) => void;
+  /** 内容は変わらずに、カーソルがタイトルの行に入った、または離れた */
+  onTitleEditing: (titleEditing: boolean) => void;
   onOpenPage: (title: string, newTab: boolean) => void;
   /** リンク補完に出す、ほかのページのタイトル */
   getTitles: () => string[];
 }
 
-export function Editor({ initialText, onChange, onOpenPage, getTitles }: Props) {
+export function Editor({ initialText, onChange, onTitleEditing, onOpenPage, getTitles }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const initial = useRef(initialText);
-  const handlers = useRef({ onChange, onOpenPage, getTitles });
+  const handlers = useRef({ onChange, onTitleEditing, onOpenPage, getTitles });
   useEffect(() => {
-    handlers.current = { onChange, onOpenPage, getTitles };
+    handlers.current = { onChange, onTitleEditing, onOpenPage, getTitles };
   });
 
   useEffect(() => {
@@ -38,7 +40,12 @@ export function Editor({ initialText, onChange, onOpenPage, getTitles }: Props) 
           linkInput(() => handlers.current.getTitles()),
           keymap.of([...notationKeymap, ...historyKeymap, ...defaultKeymap]),
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) handlers.current.onChange(u.state.doc.toString());
+            const { doc, selection } = u.state;
+            const titleEditing = u.view.hasFocus && selection.main.head <= doc.line(1).to;
+            if (u.docChanged) handlers.current.onChange(doc.toString(), titleEditing);
+            else if (u.selectionSet || u.focusChanged) {
+              handlers.current.onTitleEditing(titleEditing);
+            }
           }),
         ],
       }),
