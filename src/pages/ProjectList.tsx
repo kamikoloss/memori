@@ -4,6 +4,7 @@ import { Link } from "../Link";
 import { normalizeProjectName, projectNameError } from "../project";
 import { navigate, projectPath } from "../router";
 import type { Project } from "../types";
+import { NotationHelp } from "./NotationHelp";
 
 interface Props {
   projects: Project[];
@@ -64,6 +65,7 @@ export function ProjectList({ projects, onCreate }: Props) {
         </div>
         {error && <p role="alert">{error}</p>}
       </form>
+      <NotationHelp />
     </main>
   );
 }
