@@ -191,16 +191,24 @@ header .button {
 .projects a:hover {
   border-color: var(--accent);
 }
-.new-project {
+.form {
   max-width: 440px;
+  margin-bottom: 48px;
 }
-.new-project label {
+.form label {
   display: block;
   margin-bottom: 8px;
   color: var(--muted);
   font-size: 14px;
 }
-.new-project div {
+.form div {
   display: flex;
   gap: 8px;
+}
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
 }

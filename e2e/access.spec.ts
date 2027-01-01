@@ -35,6 +35,9 @@ test("ほかの人のプロジェクトとページは見えず、変更も削�
     await request.get(pageApi(title)),
     await request.put(api(`/pages/${id}`), { data: body }),
     await request.delete(api(`/pages/${id}`), { headers }),
+    await request.get(api("")),
+    await request.patch(api(""), { data: { name: unique("改名") } }),
+    await request.delete(api(""), { headers }),
   ]) {
     expect(res.status()).toBe(404);
   }

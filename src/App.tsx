@@ -4,6 +4,7 @@ import { Link } from "./Link";
 import { PageList } from "./pages/PageList";
 import { PageView } from "./pages/PageView";
 import { ProjectList } from "./pages/ProjectList";
+import { ProjectSettings } from "./pages/ProjectSettings";
 import { projectKey } from "./project";
 import {
   newPagePath,
@@ -11,12 +12,20 @@ import {
   parsePath,
   projectPath,
   replacePath,
+  settingsPath,
   useLocation,
 } from "./router";
 import { SAMPLE } from "./sample";
 import type { Project } from "./types";
 
-function ProjectScreen({ path, project }: { path: string; project: string }) {
+interface ProjectScreenProps {
+  path: string;
+  project: string;
+  /** 名前が変わった、または null なら削除された */
+  onChange: (next: Project | null) => void;
+}
+
+function ProjectScreen({ path, project, onChange }: ProjectScreenProps) {
   const { title } = parsePath(path);
   const search = path.split("?")[1];
   if (title !== null) return <PageView project={project} title={title} />;
@@ -24,6 +33,7 @@ function ProjectScreen({ path, project }: { path: string; project: string }) {
   if (search === "sample") {
     return <PageView project={project} title={null} initialText={SAMPLE} />;
   }
+  if (search === "settings") return <ProjectSettings project={project} onChange={onChange} />;
   return <PageList project={project} />;
 }
 
@@ -81,9 +91,12 @@ export function App() {
           {project && <Link href={projectPath(project.name)}>{project.name}</Link>}
         </nav>
         {project && (
-          <Link href={newPagePath(project.name)} className="button">
-            新しいページ
-          </Link>
+          <div className="actions">
+            <Link href={settingsPath(project.name)}>設定</Link>
+            <Link href={newPagePath(project.name)} className="button">
+              新しいページ
+            </Link>
+          </div>
         )}
       </header>
       {expired && <ExpiredNotice />}
@@ -97,7 +110,14 @@ export function App() {
       )}
       {projects &&
         (project ? (
-          <ProjectScreen key={visit} path={path} project={project.name} />
+          <ProjectScreen
+            key={visit}
+            path={path}
+            project={project.name}
+            onChange={(next) =>
+              setProjects(projects.flatMap((p) => (p !== project ? [p] : next ? [next] : [])))
+            }
+          />
         ) : requested ? (
           <p className="empty">
             プロジェクト「{requested}」は見つかりません。<Link href="/">プロジェクトの一覧</Link>

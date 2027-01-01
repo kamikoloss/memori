@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import {
+  api,
   createPage,
   createProject,
   line,
@@ -94,4 +95,60 @@ test("以前の URL は、最初のプロジェクトのページを開く", asy
   await page.goto(`/p/${encodeURIComponent("昔のページ")}`);
   await expect(page).toHaveURL(pagePath("昔のページ"));
   await expect(line(page, 1)).toHaveText("中身");
+});
+
+test("名前を変えると URL も変わり、ページはそのまま残る", async ({ page }) => {
+  await createPage(page.request, "残るページ\n中身");
+  const taken = await createProject(page.request);
+  const next = unique("改名");
+  await page.goto(projectPath());
+  await page.getByRole("link", { name: "設定" }).click();
+  const name = page.getByLabel("プロジェクト名");
+  const submit = page.getByRole("button", { name: "変更する" });
+  await expect(submit).toBeDisabled();
+
+  await name.fill(taken.toUpperCase());
+  await submit.click();
+  await expect(page.getByRole("alert")).toHaveText("この名前はすでに使われています");
+  await name.fill("a/b");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("使えるのは");
+
+  await name.fill(next);
+  await submit.click();
+  await expect(page).toHaveURL(projectPath(next));
+  await page.getByRole("link", { name: "残るページ" }).click();
+  await expect(line(page, 1)).toHaveText("中身");
+  expect((await page.request.get(pageApi("残るページ"))).status()).toBe(404);
+
+  // 大文字小文字だけの変更もできる
+  const upper = next.toUpperCase();
+  const res = await page.request.patch(api("", next), { data: { name: upper } });
+  expect(await res.json()).toEqual({ name: upper });
+});
+
+test("名前を入力して確かめてから、中のページごと削除する", async ({ page }) => {
+  const { request } = page;
+  const kept = await createProject(request);
+  await createPage(request, "消える\n[リンク]");
+  await createPage(request, "消える2\n");
+  await createPage(request, "残る\n[リンク]", kept);
+  await request.get(api("/search?q=a")); // 索引に入れておく
+  await page.goto(`${projectPath()}?settings`);
+  await expect(page.getByText("中にある 2 件のページも")).toBeVisible();
+  const submit = page.getByRole("button", { name: "削除する" });
+  await page.getByLabel("確認のため").fill("違う名前");
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("確認のため").fill(projectPath().slice(1));
+  await submit.click();
+
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("link")).toHaveText([kept]);
+  expect((await request.get(api("/pages"))).status()).toBe(404);
+  const { pages } = await (await request.get(api("/pages", kept))).json();
+  expect(pages.map((p: { title: string }) => p.title)).toEqual(["残る"]);
+
+  // 同じ名前で作り直しても、前のページは出てこない
+  await createProject(request, projectPath().slice(1));
+  expect((await (await request.get(api("/pages"))).json()).pages).toEqual([]);
 });
