@@ -27,7 +27,7 @@ async function search(
 const titles = async (request: APIRequestContext, query: string, project?: string) =>
   (await search(request, query, project)).pages.map((p) => p.title);
 
-const box = (page: Page) => page.getByRole("searchbox", { name: "ページを検索" });
+const box = (page: Page) => page.getByRole("searchbox", { name: /ページを検索/ });
 
 test("タイトルと本文を探し、開いて戻っても結果が残る", async ({ page }) => {
   await createPage(page.request, "買い物メモ\n牛乳と卵");
@@ -50,6 +50,42 @@ test("タイトルと本文を探し、開いて戻っても結果が残る", as
   await box(page).fill("");
   await expect(cards).toHaveCount(3);
   await expect(page).toHaveURL(projectPath());
+});
+
+test("ページを開いたまま探せて、戻ると元のページに戻る", async ({ page }) => {
+  await createPage(page.request, "読みかけ\n本文");
+  await createPage(page.request, "探しもの\n中身");
+  await page.goto(pagePath("読みかけ"));
+  await line(page, 1).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("の続き");
+  await box(page).pressSequentially("探し", { delay: 20 });
+  await expect(page.locator(".card strong")).toHaveText(["探しもの"]);
+  // 画面が切り替わっても、そのまま打ち続けられる
+  await page.keyboard.type("もの");
+  await expect(page).toHaveURL(`${projectPath()}?q=${encodeURIComponent("探しもの")}`);
+  await page.goBack();
+  await expect(line(page, 1)).toHaveText("本文の続き");
+  await expect(box(page)).toHaveValue("");
+});
+
+test("入力した言葉をタイトルにして、新しいページを書ける", async ({ page }) => {
+  await createPage(page.request, "既にある\n中身");
+  await page.goto(projectPath());
+  const create = page.getByRole("link", { name: "新しいページ" });
+  await box(page).fill("これから書く");
+  await create.click();
+  await expect(page).toHaveURL(pagePath("これから書く"));
+  await expect(line(page, 0)).toHaveText("これから書く");
+  await expect(box(page)).toHaveValue("");
+  // 待っていた検索が、あとから画面を切り替えない
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(pagePath("これから書く"));
+
+  // 同じタイトルのページがあれば、それを開く
+  await box(page).fill("既にある");
+  await create.click();
+  await expect(line(page, 1)).toHaveText("中身");
 });
 
 test("変換中は探さず、確定してから探す", async ({ page }) => {
