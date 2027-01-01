@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
 import { api, createPage, fetchText, line, pagePath, projectPath, test } from "./helpers";
 
@@ -55,6 +57,71 @@ test("共有された内容から、1件ずつ新しいページを作り、日�
   await expect(page.locator(".cm-video")).toHaveCount(1);
   await page.goto("/?memo");
   await expect(box(page)).toHaveValue("日記の書きかけ");
+});
+
+test.describe("共有した URL の画像", () => {
+  const png = Buffer.concat([
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+    Buffer.alloc(2000),
+  ]);
+  // 「題名」を Shift_JIS で書いたもの
+  const sjis = Buffer.concat([
+    Buffer.from(`<meta charset="Shift_JIS"><title>`),
+    Buffer.from([0x91, 0xe8, 0x96, 0xbc]),
+    Buffer.from(`</title><meta property="og:image" content="/og.png">`),
+  ]);
+  const hits: string[] = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url!);
+    if (req.url === "/moved") res.writeHead(302, { Location: "/sjis" }).end();
+    else if (req.url === "/sjis") res.writeHead(200, { "Content-Type": "text/html" }).end(sjis);
+    else if (req.url === "/og.png") res.writeHead(200, { "Content-Type": "image/png" }).end(png);
+    else res.writeHead(500).end();
+  });
+  let site = "";
+  test.beforeAll(async () => {
+    await new Promise<void>((done) => server.listen(0, done));
+    site = `http://localhost:${(server.address() as AddressInfo).port}`;
+  });
+  test.afterAll(() => void server.close());
+
+  const post = (page: Page, text: string, id: string = randomUUID(), kind = "share") =>
+    page.request.post(api("/memos"), { data: { id, kind, date: DATE, time: "06:40", text } });
+
+  test("題名と画像を1枚入れ、送り直しても増えない", async ({ page }) => {
+    await page.goto(share({ memo: `${site}/moved` }));
+    await make(page);
+    const added = page.getByRole("list", { name: "書いたメモ" }).getByRole("link");
+    await expect(added).toHaveText(/ \/ 題名$/);
+    await added.click();
+    const image = page.locator("img.cm-image");
+    await expect(image).toHaveCount(1);
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+
+    const id = randomUUID();
+    const before = hits.length;
+    for (let i = 0; i < 2; i++) {
+      expect(await (await post(page, `${site}/sjis`, id)).json()).toEqual({ title: "題名 (2)" });
+    }
+    expect(hits.slice(before)).toEqual(["/sjis", "/og.png"]);
+    expect(await fetchText(page, "題名 (2)")).toMatch(
+      new RegExp(`^題名 \\(2\\)\n${site}/sjis\n\\[/api/images/[^\\]]+\\.png\\]$`),
+    );
+  });
+
+  test("取れないとき、動画や画像があるとき、日記では、書いたままを残す", async ({ page }) => {
+    const before = hits.length;
+    await post(page, `記事\n${site}/error`);
+    expect(hits.slice(before)).toEqual(["/error"]);
+    expect(await fetchText(page, "記事")).toBe(`記事\n${site}/error`);
+    await post(page, `動画\nhttps://youtu.be/dQw4w9WgXcQ\n${site}/sjis`);
+    await post(page, `日記 ${site}/sjis`, randomUUID(), "diary");
+    expect(hits).toHaveLength(before + 1);
+    expect(await fetchText(page, DATE)).toBe(`${DATE}\n06:40 日記 ${site}/sjis`);
+  });
 });
 
 test("種類を切り替えると書いた内容を持っていき、移った先の書きかけには混ぜない", async ({ page }) => {

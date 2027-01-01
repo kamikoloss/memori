@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { formatMemo, memoDate, memoTime, sharedPage, shareText } from "./memo";
-import { classifyLines, isLinkable } from "./syntax";
+import { fetchedTitle, formatMemo, memoDate, memoTime, sharedPage, shareText } from "./memo";
+import { classifyLines, isLinkable, urlOf } from "./syntax";
 
 const memo = (text: string) => formatMemo({ time: "06:40", text });
 
@@ -64,4 +64,19 @@ it("1行目をタイトルにし、タイトルに使えない部分は本文に
   }
   const long = "あ".repeat(300);
   expect(sharedPage(long)).toEqual({ title: `${"あ".repeat(150)}…`, body: long });
+});
+
+it("URL だけの共有には、取ってきた題名を付ける", () => {
+  const url = "https://a.jp/b";
+  expect(fetchedTitle(`${url}\n感想`, "[速報] 記事")).toBe("［速報］ 記事");
+  expect(fetchedTitle(url, "あ".repeat(300))).toBe(`${"あ".repeat(150)}…`);
+  expect(fetchedTitle(url, null)).toBeNull();
+  expect(fetchedTitle(url, url)).toBeNull();
+  expect(fetchedTitle(`記事\n${url}`, "別の題名")).toBeNull();
+});
+
+it("本文の最初の URL を見つける", () => {
+  expect(urlOf("題\ncode:a\n https://a.jp/1\n見て https://a.jp/2。\nhttps://a.jp/3")).toBe("https://a.jp/2");
+  expect(urlOf("題\n[名前 https://a.jp/1]")).toBe("https://a.jp/1");
+  expect(urlOf("題\n本文")).toBeNull();
 });

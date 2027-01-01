@@ -93,6 +93,16 @@ function plainTitle(line: string): string {
   return isLinkable(sharedPage(plain).title) ? plain : plain.replace(/^[*/\-_\s]+(?=\S)/, "");
 }
 
+/**
+ * URL だけが共有されて、ページに仮の名前が付いているときに、取ってきた題名から付ける名前。
+ * 題名が書かれているときや、使える題名がないときは null
+ */
+export function fetchedTitle(text: string, fetched: string | null): string | null {
+  if (!URL_ONLY.test(text.trim().split(/\r?\n/, 1)[0]!.trim())) return null;
+  const line = fetched && shareText(fetched, null, null);
+  return line && !URL_ONLY.test(line) ? sharedPage(line).title : null;
+}
+
 /** 共有された内容を、1行目がタイトルになる形にする */
 export function shareText(title: string | null, text: string | null, url: string | null): string {
   const name = title?.replace(/\s+/g, " ").trim() ?? "";

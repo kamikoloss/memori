@@ -405,6 +405,18 @@ export function imageOf(text: string): string | null {
   return null;
 }
 
+/** 本文の最初の URL。画像や動画として見せるものは含めない */
+export function urlOf(text: string): string | null {
+  const lines = text.split("\n");
+  for (const [i, info] of classifyLines(lines).entries()) {
+    for (const n of leavesIn(inlineOf(lines[i]!, info))) {
+      // 文章の中に書いた URL は、後ろの句読点までつながっている
+      if (n.type === "url") return n.href.replace(/[、。，．！？」』）】]+$/, "");
+    }
+  }
+  return null;
+}
+
 /** 一覧に出す抜粋。2行目以降から記法を取り除いて、先頭の数行をつなげる */
 export function excerptOf(text: string, maxLines = 5, maxLength = 160): string {
   const lines: string[] = [];
