@@ -232,3 +232,43 @@ header .button {
     grid-area: 2 / 1 / auto / -1;
   }
 }
+.help {
+  max-width: 760px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.help table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.help th {
+  padding: 8px 0;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+}
+.help tbody th {
+  padding-top: 24px;
+  color: inherit;
+  font-weight: 700;
+}
+.help td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.help td code,
+.help .cm-line {
+  white-space: pre-wrap;
+}
+.help td code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.help small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}

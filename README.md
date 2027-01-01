@@ -62,6 +62,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/editor/` CodeMirror 6 のエディター
 - `src/PageBox.tsx` ヘッダーの入力欄。検索と、新しいページのタイトルの入力を兼ねる
 - `src/pages/` 一覧とページの画面
+  - `NotationHelp.tsx` プロジェクトの一覧の下に出す、記法のヘルプ。記法を変えたらここも直す
   - `saver.ts` 自動保存。まとめ送り、再試行、競合の検出
 - `worker/` API
   - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる
