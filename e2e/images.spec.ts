@@ -121,6 +121,58 @@ test("カーソルを合わせても画像のままで、下の行が動かな�
   expect(await below()).toBeCloseTo(before, 0);
 });
 
+test("画像と動画の前後にカーソルがあるときだけ、太い線を出す", async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="teal"/></svg>';
+  let requests = 0;
+  await page.route(/example\.com|i\.ytimg\.com/, async (route) => {
+    requests++;
+    await route.fulfill({ contentType: "image/svg+xml", body: svg });
+  });
+  await createPage(
+    page.request,
+    "写真\n一\n[https://example.com/a.svg]\nhttps://youtu.be/dQw4w9WgXcQ\n二",
+  );
+  await page.goto(pagePath("写真"));
+  const image = page.locator(".cm-image");
+  const video = page.locator(".cm-video");
+  const caret = page.locator(".cm-caret-before, .cm-caret-after");
+  await expect(video).toBeVisible();
+  // カーソルに合わせてページがスクロールするので、タイトルからの距離で比べる
+  const distance = async () =>
+    (await line(page, 4).boundingBox())!.y - (await line(page, 0).boundingBox())!.y;
+  const before = await distance();
+
+  await line(page, 1).click();
+  await page.keyboard.press("End");
+  await expect(caret).toHaveCount(0);
+  for (const media of [image, video]) {
+    for (const side of [/cm-caret-before/, /cm-caret-after/]) {
+      await page.keyboard.press("ArrowRight");
+      await expect(media).toHaveClass(side);
+      await expect(caret).toHaveCount(1);
+      expect(await distance()).toBeCloseTo(before, 0);
+    }
+  }
+  // カーソルを動かしても、画像を読み込み直さない
+  expect(requests).toBe(2);
+
+  // 変換中は線を消し、確定した文字の後ろに普通のカーソルを出す
+  const shadow = () => video.evaluate((el) => getComputedStyle(el).boxShadow);
+  expect(await shadow()).not.toBe("none");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 });
+  await expect.poll(shadow).toBe("none");
+  await cdp.send("Input.insertText", { text: "あ" });
+  await expect(caret).toHaveCount(0);
+  await expect(page.locator("[data-composing]")).toHaveCount(0);
+  await expect(line(page, 3)).toHaveText("あ");
+
+  await page.keyboard.press("Backspace");
+  await expect(video).toHaveClass(/cm-caret-after/);
+  await page.getByPlaceholder("検索または新規作成").focus();
+  await expect(caret).toHaveCount(0);
+});
+
 test("文字も一緒に貼り付けられたら、文字を優先する", async ({ page }) => {
   await createPage(page.request, "表\n");
   await page.goto(pagePath("表"));

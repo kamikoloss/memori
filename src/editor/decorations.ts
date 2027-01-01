@@ -52,22 +52,51 @@ export function linksWorkAt(state: EditorState, lineNumber: number): boolean {
   return kind === "title" || kind === "text" || kind === "quote";
 }
 
-export class ImageWidget extends WidgetType {
-  constructor(readonly src: string) {
+type CaretSide = "before" | "after" | null;
+
+/** 画像と動画。元のカーソルは細くて端に重なるので、すぐ前か後ろにあるときは太い線を出す */
+abstract class MediaWidget extends WidgetType {
+  constructor(
+    readonly href: string,
+    readonly caret: CaretSide,
+  ) {
     super();
   }
-  override eq(other: ImageWidget) {
-    return other.src === this.src;
+  protected abstract create(view: EditorView): HTMLElement;
+
+  override eq(other: MediaWidget) {
+    return other.href === this.href && other.caret === this.caret;
   }
-  toDOM(view: EditorView) {
+  override toDOM(view: EditorView) {
+    const el = this.create(view);
+    // クリックしたら、URL のリンクと同じように開く
+    el.dataset.href = this.href;
+    this.showCaret(el);
+    return el;
+  }
+  // カーソルが動くたびに画像を読み込み直さないよう、要素はそのまま使う
+  override updateDOM(el: HTMLElement) {
+    if (el.dataset.href !== this.href) return false;
+    this.showCaret(el);
+    return true;
+  }
+  private showCaret(el: HTMLElement) {
+    el.classList.toggle("cm-caret-before", this.caret === "before");
+    el.classList.toggle("cm-caret-after", this.caret === "after");
+  }
+  override ignoreEvent() {
+    return false;
+  }
+}
+
+export class ImageWidget extends MediaWidget {
+  protected create(view: EditorView) {
     const img = document.createElement("img");
     img.className = "cm-image";
-    img.src = this.src;
-    img.alt = this.src;
-    // クリックしたら、URL のリンクと同じように画像そのものを開く
-    img.dataset.href = this.src;
+    img.src = this.href;
+    img.alt = this.href;
     img.referrerPolicy = "no-referrer";
-    const size = imageSize(this.src);
+    const size = imageSize(this.href);
     if (size) {
       img.classList.add("cm-image-sized");
       img.style.setProperty("--width", String(size.width));
@@ -77,7 +106,7 @@ export class ImageWidget extends WidgetType {
     }
     // 行の高さが変わることがあるので測り直す
     img.onload = () => {
-      rememberSize(this.src, img);
+      rememberSize(this.href, img);
       img.classList.remove("cm-image-loading");
       view.requestMeasure();
     };
@@ -87,35 +116,26 @@ export class ImageWidget extends WidgetType {
     };
     return img;
   }
-  override ignoreEvent() {
-    return false;
-  }
 }
 
 /** 大きさは CSS で決まっているので、読み込みの前後や失敗したときも行の高さが変わらない */
-export class VideoWidget extends WidgetType {
+export class VideoWidget extends MediaWidget {
   constructor(
     readonly id: string,
-    readonly href: string,
+    href: string,
+    caret: CaretSide,
   ) {
-    super();
+    super(href, caret);
   }
-  override eq(other: VideoWidget) {
-    return other.href === this.href;
-  }
-  toDOM() {
+  protected create() {
     const box = document.createElement("span");
     box.className = "cm-video video";
-    box.dataset.href = this.href;
     const img = document.createElement("img");
     img.src = videoThumbnail(this.id, "large");
     img.alt = this.href;
     img.referrerPolicy = "no-referrer";
     box.append(img);
     return box;
-  }
-  override ignoreEvent() {
-    return false;
   }
 }
 
@@ -191,8 +211,11 @@ function decorateInline(
         // 記法を手で打っている途中だけは、そのまま見せる
         if (n.from < head && head < n.to) syntax(n.from, n.to);
         else {
+          const caret = head === n.from ? "before" : head === n.to ? "after" : null;
           const widget =
-            n.type === "image" ? new ImageWidget(n.src) : new VideoWidget(n.id, n.href);
+            n.type === "image"
+              ? new ImageWidget(n.src, caret)
+              : new VideoWidget(n.id, n.href, caret);
           out.push(Decoration.replace({ widget }).range(n.from, n.to));
         }
         break;
@@ -318,10 +341,16 @@ const decorationPlugin = ViewPlugin.fromClass(
       mousedown(e) {
         if (e.button === 0) this.pointerDown = true;
       },
+      // 変換中は表示を組み直さないので、太い線は CSS で隠す
+      compositionstart(_e, view) {
+        view.dom.toggleAttribute("data-composing", true);
+      },
       compositionend(_e, view) {
         // CodeMirror が確定文字列を取り込んだ後に組み直す
         setTimeout(() => {
-          if (view.dom.isConnected && !view.composing) view.dispatch({ effects: refresh.of(null) });
+          if (!view.dom.isConnected || view.composing) return;
+          view.dispatch({ effects: refresh.of(null) });
+          view.dom.removeAttribute("data-composing");
         }, 0);
       },
     },
