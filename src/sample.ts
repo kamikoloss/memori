@@ -19,6 +19,12 @@ export const SAMPLE = `書き方のサンプル
  \`インラインコード\`
 > 引用
 
+[** 表]
+table:買い物
+ 品名\t数\tメモ
+ りんご\t3\t[近所の店]で買う
+ 牛乳\t1\t
+
 [** コード]
 code:hello.ts
  export function hello(name: string) {

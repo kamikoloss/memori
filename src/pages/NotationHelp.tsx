@@ -11,6 +11,24 @@ const bullet = (indent: number, text: string) => (
     {text}
   </div>
 );
+const table = (name: string, rows: string[][]) => (
+  <div className="cm-table">
+    <div className="cm-table-name">{name}</div>
+    <table>
+      <tbody>
+        {rows.map((cells) => (
+          <tr key={cells[0]}>
+            {cells.map((cell) => (
+              <td key={cell}>
+                <div>{cell}</div>
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
 const pageLink = (title: string) => <span className="cm-page-link">{title}</span>;
 const urlLink = (label: string) => <span className="cm-url-link">{label}</span>;
 
@@ -78,6 +96,14 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
           <div className="cm-line cm-l-code"> alert(2)</div>
         </>,
         "code: の次から、字下げした行が続くところまで",
+      ],
+      [
+        "table:在庫\n 品名\t数\n りんご\t3",
+        table("在庫", [
+          ["品名", "数"],
+          ["りんご", "3"],
+        ]),
+        "セルはタブで区切ります。「表を追加」で入れると、セルを押してそのまま書けます。1行目は見出しになります。セルの中でも、リンク、画像、文字の装飾が使えます",
       ],
     ],
   },

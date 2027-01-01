@@ -11,10 +11,12 @@ import { linkInput } from "./completion";
 import { notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
 import { linkShortcut } from "./link";
+import { insertTable, tableEditing } from "./tables";
 import "./editor.css";
 
 export interface EditorHandle {
   addImages: (files: File[]) => void;
+  insertTable: () => void;
 }
 
 interface Props {
@@ -60,6 +62,9 @@ export function Editor({
     addImages: (files) => {
       if (viewRef.current) addImages(viewRef.current, files, latestImageHandlers.current);
     },
+    insertTable: () => {
+      if (viewRef.current) insertTable(viewRef.current);
+    },
   }));
 
   useEffect(() => {
@@ -81,6 +86,11 @@ export function Editor({
           images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),
+          tableEditing({
+            openPage: (...args) => handlers.current.onOpenPage(...args),
+            getTitles: () => handlers.current.getTitles(),
+            imageHandlers: latestImageHandlers.current,
+          }),
           keymap.of([...notationKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
           EditorView.updateListener.of((u) => {
             const { doc, selection } = u.state;

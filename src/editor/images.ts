@@ -3,6 +3,7 @@ import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { imageError } from "../image";
 import { indentOf } from "../syntax";
 import { measureFile, rememberSize } from "./imageSize";
+import { cellAt, isComposing, tableAt } from "./tableState";
 
 /** 一緒に追加された画像。アップロードが終わるまで、本文には何も入れない */
 interface Batch {
@@ -38,7 +39,7 @@ class UploadingWidget extends WidgetType {
 // カーソルの手前に出す
 const uploading = Decoration.widget({ widget: new UploadingWidget(), side: -1 });
 
-const batches = StateField.define<Batch[]>({
+export const batches = StateField.define<Batch[]>({
   create: () => [],
   update(value, tr) {
     let next = value;
@@ -66,6 +67,16 @@ export function insertion(
   paths: string[],
   focused: boolean,
 ) {
+  const table = tableAt(state, pos);
+  if (table) {
+    // 表の中では改行できないので、セルの中に並べる
+    const cell = cellAt(table, pos);
+    const range = cell.row < 0 ? table.rows[0]![0]! : table.rows[cell.row]![cell.col]!;
+    const from = Math.min(Math.max(pos, range.from), range.to);
+    const insert = paths.map((path) => `[${path}]`).join(" ");
+    const caret = state.selection.main.head === from ? from + insert.length : undefined;
+    return { changes: { from, insert }, caret };
+  }
   const line = state.doc.lineAt(pos);
   const title = line.number === 1;
   const newline = `\n${title ? "" : line.text.slice(0, indentOf(line.text))}`;
@@ -103,7 +114,7 @@ export function addImages(view: EditorView, files: File[], handlers: ImageHandle
   const done = (paths: string[]) => {
     if (controller.signal.aborted) return;
     // 変換中に本文を変えると IME の入力が壊れるので、確定を待つ
-    if (view.composing) {
+    if (isComposing(view)) {
       setTimeout(done, 200, paths);
       return;
     }
@@ -144,7 +155,7 @@ export function abortUploads(view: EditorView) {
   for (const { controller } of view.state.field(batches)) controller.abort();
 }
 
-const imagesIn = (data: DataTransfer | null) =>
+export const imagesIn = (data: DataTransfer | null) =>
   [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
 
 export function images(handlers: ImageHandlers): Extension {

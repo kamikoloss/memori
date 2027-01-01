@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellsOf,
   classifyLines,
   excerptOf,
   extractLinks,
+  imageOf,
   isLinkable,
   linkEdit,
   parseInline,
@@ -67,6 +69,46 @@ describe("classifyLines", () => {
       { kind: "text", indent: 1 },
       { kind: "quote", indent: 0 },
     ]);
+  });
+});
+
+describe("表", () => {
+  const TABLE = " table:在庫\n  [品名]\t数\n  \t[a\n  b]\t3\n 後";
+
+  it("字下げした行が続くところまでが表。下に行がなければただの文字", () => {
+    expect(classifyLines(`題\n${TABLE}`.split("\n"))).toEqual([
+      { kind: "title", indent: 0 },
+      { kind: "table-start", indent: 1 },
+      { kind: "table", indent: 2 },
+      { kind: "table", indent: 2 },
+      { kind: "table", indent: 2 },
+      { kind: "text", indent: 1 },
+    ]);
+    expect(classifyLines(["題", "table:", "後"])[1]!.kind).toBe("text");
+    expect(classifyLines(["table:", " a"])[0]!.kind).toBe("title");
+  });
+
+  it("セルはタブで分かれ、空のセルも残る", () => {
+    const cells = (line: string) =>
+      cellsOf(line, { kind: "table", indent: 1 }).map(({ from, to }) => line.slice(from, to));
+    expect(cells(" a\tb c\t")).toEqual(["a", "b c", ""]);
+    expect(cells(" \tb")).toEqual(["", "b"]);
+    expect(cells("\ta\tb")).toEqual(["a", "b"]);
+  });
+
+  it("リンクはセルの中だけで働き、書き換えられる", () => {
+    const text = "題\ntable:[旧]\n [旧]\t[旧\t旧]\t[* [旧]]";
+    expect(extractLinks(text.split("\n"))).toEqual(["旧"]);
+    expect(renameLinks(text, new Set(["旧"]), "新")).toBe(
+      "題\ntable:[旧]\n [新]\t[旧\t旧]\t[* [新]]",
+    );
+    expect(renameLinks("題\ntable:\n [旧]", new Set(["旧"]), "a\tb")).toBe("題\ntable:\n [旧]");
+  });
+
+  it("抜粋には名前とセルの文字だけを出し、画像も見つける", () => {
+    expect(excerptOf(`題\n${TABLE}`)).toBe("在庫\n品名  数\n[a\nb]  3\n後");
+    expect(excerptOf("題\ntable:\n \t\n a\t\tb")).toBe("a  b");
+    expect(imageOf("題\ntable:\n a\t[https://example.com/a.png]")).toBe("https://example.com/a.png");
   });
 });
 
