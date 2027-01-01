@@ -3,7 +3,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { normalizeProjectName, projectNameError } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
-import type { SaveRequest } from "../src/types.ts";
+import type { ProjectInfo, SaveRequest } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
 import {
   deletePage,
@@ -13,7 +13,15 @@ import {
   MAX_TEXT_LENGTH,
   savePage,
 } from "./pages.ts";
-import { createProject, listProjects, type ProjectEnv, requireProject } from "./projects.ts";
+import {
+  countPages,
+  createProject,
+  deleteProject,
+  listProjects,
+  type ProjectEnv,
+  renameProject,
+  requireProject,
+} from "./projects.ts";
 import { searchPages } from "./search.ts";
 
 const MAX_TITLE_LENGTH = 200;
@@ -37,6 +45,16 @@ function parseSave(body: unknown): SaveRequest {
   return { text, baseVersion: baseVersion as number, titleEditing: titleEditing === true };
 }
 
+function parseProjectName(body: unknown): string {
+  const { name: input } = (body ?? {}) as Record<string, unknown>;
+  const name = normalizeProjectName(typeof input === "string" ? input : "");
+  const error = projectNameError(name);
+  if (error) throw badRequest(error);
+  return name;
+}
+
+const nameTaken = () => new HTTPException(409, { message: "この名前はすでに使われています" });
+
 function pageId(id: string): string {
   if (!UUID_RE.test(id)) throw badRequest("ページ ID が不正です");
   return id;
@@ -52,17 +70,27 @@ app.use(requireUser);
 
 app.get("/projects", async (c) => c.json(await listProjects(c.env.DB, c.get("userId"))));
 app.post("/projects", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
-  const name = normalizeProjectName(typeof body?.name === "string" ? body.name : "");
-  const error = projectNameError(name);
-  if (error) throw badRequest(error);
+  const name = parseProjectName(await c.req.json().catch(() => null));
   const created = await createProject(c.env.DB, c.get("userId"), name);
-  if (!created) throw new HTTPException(409, { message: "この名前はすでに使われています" });
+  if (!created) throw nameTaken();
   return c.json(created, 201);
 });
 
 const project = new Hono<ProjectEnv>();
 project.use(requireProject);
+project.get("/", async (c) =>
+  c.json<ProjectInfo>({ pageCount: await countPages(c.env.DB, c.get("projectId")) }),
+);
+project.patch("/", async (c) => {
+  const name = parseProjectName(await c.req.json().catch(() => null));
+  const renamed = await renameProject(c.env.DB, c.get("projectId"), name);
+  if (!renamed) throw nameTaken();
+  return c.json(renamed);
+});
+project.delete("/", async (c) => {
+  await deleteProject(c.env.DB, c.get("projectId"));
+  return c.body(null, 204);
+});
 project.get("/pages", async (c) =>
   c.json(await listPages(c.env.DB, c.get("projectId"), c.req.query("cursor"))),
 );

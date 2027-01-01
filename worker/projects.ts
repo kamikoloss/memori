@@ -30,6 +30,35 @@ export async function createProject(
   return meta.changes ? { name } : null;
 }
 
+export async function countPages(db: D1Database, id: string): Promise<number> {
+  const row = await db
+    .prepare("SELECT count(*) AS n FROM pages WHERE project_id = ?1")
+    .bind(id)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/** 同じ名前がほかで使われていたら null を返す */
+export async function renameProject(
+  db: D1Database,
+  id: string,
+  name: string,
+): Promise<Project | null> {
+  const { meta } = await db
+    .prepare("UPDATE OR IGNORE projects SET name = ?1, name_key = ?2 WHERE id = ?3")
+    .bind(name, projectKey(name), id)
+    .run();
+  return meta.changes ? { name } : null;
+}
+
+/** 中のページもすべて消す。リンクと検索の索引は、ページと一緒に消える */
+export async function deleteProject(db: D1Database, id: string): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM pages WHERE project_id = ?1").bind(id),
+    db.prepare("DELETE FROM projects WHERE id = ?1").bind(id),
+  ]);
+}
+
 /** URL のプロジェクトを使ってよい人か確かめる。共有を作るときは、ここの条件を広げる */
 export const requireProject = createMiddleware<ProjectEnv>(async (c, next) => {
   const row = await c.env.DB.prepare("SELECT id FROM projects WHERE name_key = ?1 AND user_id = ?2")

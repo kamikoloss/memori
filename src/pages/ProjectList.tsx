@@ -48,7 +48,7 @@ export function ProjectList({ projects, onCreate }: Props) {
       ) : (
         <p>ページは、プロジェクトというまとまりに分けて書きます。最初の1つを作ってください。</p>
       )}
-      <form className="new-project" onSubmit={create}>
+      <form className="form" onSubmit={create}>
         <label htmlFor="project-name">新しいプロジェクト</label>
         <div>
           <input

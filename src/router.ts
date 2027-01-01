@@ -60,6 +60,7 @@ export function useLocation(): Location {
 export const projectPath = (project: string) => `/${encodeURIComponent(project)}`;
 export const newPagePath = (project: string) => `${projectPath(project)}?new`;
 export const samplePath = (project: string) => `${projectPath(project)}?sample`;
+export const settingsPath = (project: string) => `${projectPath(project)}?settings`;
 export const pagePath = (project: string, title: string) =>
   `${projectPath(project)}/${encodeURIComponent(title)}`;
 

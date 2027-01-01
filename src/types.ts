@@ -4,6 +4,10 @@ export interface Project {
   name: string;
 }
 
+export interface ProjectInfo {
+  pageCount: number;
+}
+
 export interface PageCard {
   id: string;
   title: string;

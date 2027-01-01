@@ -35,4 +35,9 @@ export function removeTitle(project: string, title: string) {
   candidates(project).titles.delete(titleKey(title));
 }
 
+/** 名前の変更や削除のあと、同じ名前で作られた別のプロジェクトに候補を残さない */
+export function forgetTitles(project: string) {
+  projects.delete(project);
+}
+
 export const getTitles = (project: string) => [...candidates(project).titles.values()];
