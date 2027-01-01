@@ -21,7 +21,11 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
       ["#タグ", pageLink("#タグ"), "[タグ] と同じページへのリンクです。行の途中では前に空白が要ります"],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
-      ["[https://example.com/a.png]", "画像を表示", "png、jpg、gif、webp、svg、avif の URL"],
+      [
+        "[https://example.com/a.png]",
+        "画像を表示",
+        "png、jpg、gif、webp、svg、avif の URL。手元の画像は、ページに貼り付けるか、ドラッグするか、「画像を追加」で選びます",
+      ],
     ],
   },
   {
