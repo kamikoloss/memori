@@ -161,7 +161,7 @@
   color: var(--bg);
 }
 
-/* スマホで、キーボードのすぐ上に出すボタン。top は link.ts が決める */
+/* スマホで、キーボードのすぐ上に出すボタン。top は link.ts が決める。下の帯のボタンと同じ大きさで横に並べる */
 .editor .cm-link-button {
   display: none;
 }
@@ -169,17 +169,21 @@
   .editor .cm-link-button:not([hidden]) {
     display: block;
     position: fixed;
-    right: 12px;
+    right: 20px;
     z-index: 2;
     min-width: 52px;
-    min-height: 44px;
     transform: translateY(calc(-100% - 8px));
     border-color: var(--accent);
     background: var(--bg);
     color: var(--accent);
-    font-size: 16px;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
+  }
+  /* 見た目より広い範囲で押せるようにする */
+  .editor .cm-link-button::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
   }
 }
