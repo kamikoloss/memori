@@ -2,7 +2,7 @@ import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { insertion } from "./editor/images";
 import { imageError, imagePath, imageTypeOf, newImageFile, withoutImages } from "./image";
-import { excerptOf, extractLinks, parseInline } from "./syntax";
+import { excerptOf, extractLinks, imageOf, parseInline } from "./syntax";
 
 const path = imagePath(crypto.randomUUID(), newImageFile("image/jpeg"));
 
@@ -26,6 +26,13 @@ describe("アップロードした画像の記法", () => {
     expect(imageError("image/png", 0)).toContain("空");
     expect(imageError("image/png", 21 * 1024 * 1024)).toContain("20MB");
   });
+});
+
+it("一覧には、本文の最初の画像を出す", () => {
+  const url = "https://example.com/a.png?x=1";
+  expect(imageOf(`題\n[リンク]\n> [* 太字 [${url}]] [${path}]`)).toBe(url);
+  expect(imageOf(`題\ncode:a\n [${url}]\n\`[${url}]\`\n前[${path}]`)).toBe(path);
+  expect(imageOf(`[${url}]\n${url}\n[${url} 説明]`)).toBeNull();
 });
 
 describe("画像を入れる位置", () => {
