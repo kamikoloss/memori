@@ -2,6 +2,7 @@ import { type EditorState, type Extension, StateEffect, StateField } from "@code
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { imageError } from "../image";
 import { indentOf } from "../syntax";
+import { measureFile, rememberSize } from "./imageSize";
 
 /** 一緒に追加された画像。アップロードが終わるまで、本文には何も入れない */
 interface Batch {
@@ -73,7 +74,7 @@ export function insertion(
   const before = title || (ownLine && line.text.trim()) ? newline : "";
   const { main } = state.selection;
   const follow = focused && main.empty && main.head === from;
-  // カーソルのある行は記法のまま見えるので、次の行に進めて画像を見せる
+  // 続きを画像の下に書けるよう、次の行に進める
   const after = follow && from === line.to ? newline : "";
   const insert = before + paths.map((path) => `[${path}]`).join(newline) + after;
   return { changes: { from, insert }, caret: follow ? from + insert.length : undefined };
@@ -120,7 +121,14 @@ export function addImages(view: EditorView, files: File[], handlers: ImageHandle
   view.dispatch({ effects: start.of({ pos, ownLine: untouched, controller }) });
   handlers.onUploading(true);
   void Promise.allSettled(
-    accepted.map((file) => handlers.upload(file, controller.signal)),
+    accepted.map(async (file) => {
+      const [path, size] = await Promise.all([
+        handlers.upload(file, controller.signal),
+        measureFile(file),
+      ]);
+      if (size) rememberSize(path, size);
+      return path;
+    }),
   ).then((results) => {
     const paths: string[] = [];
     for (const r of results) {

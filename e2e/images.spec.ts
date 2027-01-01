@@ -70,6 +70,57 @@ test("貼り付けた画像が表示され、保存される", async ({ page }) 
   await expect(page.locator("img.cm-image")).toBeVisible();
 });
 
+test("カーソルを合わせても画像のままで、下の行が動かない", async ({ page }) => {
+  // 1200x600 の画像。読み込みを止めて、その前後の高さも比べる
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://example.com/a.svg", async (route) => {
+    await held;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="teal"/></svg>',
+    });
+  });
+  const source = "[https://example.com/a.svg]";
+  await createPage(page.request, `写真\n一\n${source}\n二`);
+  await page.goto(pagePath("写真"));
+  const image = page.locator("img.cm-image");
+  const below = async () => (await line(page, 3).boundingBox())!.y;
+  await expect(image).toBeAttached();
+  const before = await below();
+  release();
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1200);
+  expect(await below()).toBeCloseTo(before, 0);
+
+  // 上下左右のどれで通っても、画像のまま
+  await line(page, 1).click();
+  await page.keyboard.press("End");
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp"]) {
+    await page.keyboard.press(key);
+    await expect(image).toBeVisible();
+    expect(await below()).toBeCloseTo(before, 0);
+  }
+
+  // 1回の Backspace で、画像がまとめて消える
+  await line(page, 3).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => fetchText(page, "写真")).toBe("写真\n一\n\n二");
+
+  // 手で打っている途中は記法が見え、抜けると画像になる
+  await page.keyboard.type(source.slice(0, -1));
+  await expect(line(page, 2)).toContainText("https://example.com/a.svg");
+  await page.keyboard.type("]");
+  await expect(image).toBeVisible();
+  // 一度読み込んだ画像は、初めから同じ高さになる
+  expect(await below()).toBeCloseTo(before, 0);
+});
+
 test("文字も一緒に貼り付けられたら、文字を優先する", async ({ page }) => {
   await createPage(page.request, "表\n");
   await page.goto(pagePath("表"));
