@@ -129,7 +129,7 @@ section h2 {
 .page-footer button {
   flex-shrink: 0;
 }
-.conflict {
+.ended {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -137,12 +137,6 @@ section h2 {
   border: 1px solid var(--accent);
   border-radius: 6px;
   background: var(--bg);
-}
-.conflict p {
-  margin: 0 0 10px;
-}
-.conflict button {
-  margin-right: 8px;
 }
 input {
   flex: 1;

@@ -1,9 +1,13 @@
 import { sign } from "hono/jwt";
+import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import { beforeAll, expect, test, vi } from "vitest";
 import { AUDIENCE, ISSUER } from "./access.ts";
 import app from "./index.ts";
 
-type Key = JsonWebKey & { kid: string; alg: "RS256" };
+// Worker の外では読み込めない部品を使っている
+vi.mock("./rooms.ts", () => ({}));
+
+type Key = HonoJsonWebKey & { kid: string; alg: "RS256" };
 let real: Key;
 let fake: Key;
 
@@ -17,7 +21,7 @@ async function createKey(kid: string) {
     },
     true,
     ["sign", "verify"],
-  )) as CryptoKeyPair;
+  )) as { privateKey: CryptoKey; publicKey: CryptoKey };
   const jwk = async (key: CryptoKey) =>
     ({ ...(await crypto.subtle.exportKey("jwk", key)), kid, alg: "RS256" }) as Key;
   return { secret: await jwk(privateKey), open: await jwk(publicKey) };

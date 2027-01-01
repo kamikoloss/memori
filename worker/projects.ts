@@ -1,5 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import type { R2Bucket } from "void/cloudflare";
 import { projectKey } from "../src/project.ts";
 import type { Project } from "../src/types.ts";
 import type { AppEnv } from "./access.ts";
@@ -87,12 +88,23 @@ export async function canUseProject(db: D1Database, userId: string, id: string):
   return row !== null;
 }
 
-/** URL のプロジェクトを使ってよい人か確かめる。共有を作るときは、ここと canUseProject の条件を広げる */
-export const requireProject = createMiddleware<ProjectEnv>(async (c, next) => {
-  const row = await c.env.DB.prepare("SELECT id FROM projects WHERE name_key = ?1 AND user_id = ?2")
-    .bind(projectKey(c.req.param("project") ?? ""), c.get("userId"))
+/** この人が使ってよいプロジェクトの ID。共有を作るときは、ここと canUseProject の条件を広げる */
+export async function findProject(
+  db: D1Database,
+  userId: string,
+  name: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT id FROM projects WHERE name_key = ?1 AND user_id = ?2")
+    .bind(projectKey(name), userId)
     .first<{ id: string }>();
-  if (!row) throw new HTTPException(404, { message: "プロジェクトがありません" });
-  c.set("projectId", row.id);
+  return row?.id ?? null;
+}
+
+/** URL のプロジェクトを使ってよい人か確かめる */
+export const requireProject = createMiddleware<ProjectEnv>(async (c, next) => {
+  const id = await findProject(c.env.DB, c.get("userId"), c.req.param("project") ?? "");
+  if (!id) throw new HTTPException(404, { message: "プロジェクトがありません" });
+  c.set("projectId", id);
   await next();
 });

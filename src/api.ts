@@ -20,6 +20,9 @@ export class ApiError extends Error {
 
 let expiredListener: ((expired: boolean) => void) | undefined;
 
+/** API を通さずに、ログインが続いていると分かった */
+export const sessionAlive = () => expiredListener?.(false);
+
 /** Access のログインが切れているかどうかを、API の応答のたびに伝える */
 export function onSessionExpired(listener: (expired: boolean) => void) {
   expiredListener = listener;

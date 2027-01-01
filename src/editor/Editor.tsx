@@ -1,7 +1,11 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { EditorState } from "@codemirror/state";
+import { defaultKeymap } from "@codemirror/commands";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
+import type { Text } from "yjs";
+import type { PageSession } from "../pages/session";
+import { diffText } from "../ytext";
 import { notationKeymap } from "./commands";
 import { linkInput } from "./completion";
 import { notation } from "./decorations";
@@ -15,10 +19,10 @@ export interface EditorHandle {
 
 interface Props {
   ref?: Ref<EditorHandle>;
-  /** 最初の内容。以後の変更は反映されないので、差し替えるときは key を変える */
-  initialText: string;
-  onChange: (text: string, titleEditing: boolean) => void;
-  /** 内容は変わらずに、カーソルがタイトルの行に入った、または離れた */
+  /** 編集する本文。差し替えるときは key を変える */
+  session: PageSession;
+  readOnly: boolean;
+  /** カーソルがタイトルの行に入った、または離れた */
   onTitleEditing: (titleEditing: boolean) => void;
   onOpenPage: (title: string, newTab: boolean) => void;
   /** リンク補完に出す、ほかのページのタイトル */
@@ -26,10 +30,15 @@ interface Props {
   imageHandlers: ImageHandlers;
 }
 
+const editable = (readOnly: boolean) => [
+  EditorState.readOnly.of(readOnly),
+  EditorView.editable.of(!readOnly),
+];
+
 export function Editor({
   ref,
-  initialText,
-  onChange,
+  session,
+  readOnly,
   onTitleEditing,
   onOpenPage,
   getTitles,
@@ -37,10 +46,10 @@ export function Editor({
 }: Props) {
   const viewRef = useRef<EditorView>(null);
   const host = useRef<HTMLDivElement>(null);
-  const initial = useRef(initialText);
-  const handlers = useRef({ onChange, onTitleEditing, onOpenPage, getTitles, imageHandlers });
+  const editableRef = useRef(new Compartment());
+  const handlers = useRef({ onTitleEditing, onOpenPage, getTitles, imageHandlers });
   useEffect(() => {
-    handlers.current = { onChange, onTitleEditing, onOpenPage, getTitles, imageHandlers };
+    handlers.current = { onTitleEditing, onOpenPage, getTitles, imageHandlers };
   });
   const latestImageHandlers = useRef<ImageHandlers>({
     upload: (...args) => handlers.current.imageHandlers.upload(...args),
@@ -54,12 +63,16 @@ export function Editor({
   }));
 
   useEffect(() => {
+    const collab = new Compartment();
+    // 元に戻す操作の対象は、この画面での編集だけになる
+    const bind = (text: Text) => yCollab(text, null);
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
-        doc: initial.current,
+        doc: session.text.toString(),
         extensions: [
-          history(),
+          collab.of(bind(session.text)),
+          editableRef.current.of(editable(false)),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
@@ -67,25 +80,34 @@ export function Editor({
           images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),
-          keymap.of([...notationKeymap, ...historyKeymap, ...defaultKeymap]),
+          keymap.of([...notationKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
           EditorView.updateListener.of((u) => {
             const { doc, selection } = u.state;
+            if (!u.docChanged && !u.selectionSet && !u.focusChanged) return;
             const titleEditing = u.view.hasFocus && selection.main.head <= doc.line(1).to;
-            if (u.docChanged) handlers.current.onChange(doc.toString(), titleEditing);
-            else if (u.selectionSet || u.focusChanged) {
-              handlers.current.onTitleEditing(titleEditing);
-            }
+            handlers.current.onTitleEditing(titleEditing);
           }),
         ],
       }),
     });
     viewRef.current = view;
+    session.onText = (text) => {
+      // 違うところだけを変えて、カーソルの位置を保つ。一度外さないと、古い本文につながったままになる
+      const changes = diffText(view.state.doc.toString(), text.toString());
+      view.dispatch({ changes, effects: collab.reconfigure([]) });
+      view.dispatch({ effects: collab.reconfigure(bind(text)) });
+    };
     return () => {
+      session.onText = undefined;
       abortUploads(view);
       viewRef.current = null;
       view.destroy();
     };
-  }, []);
+  }, [session]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: editableRef.current.reconfigure(editable(readOnly)) });
+  }, [readOnly, session]);
 
   return <div ref={host} className="editor" />;
 }
