@@ -203,7 +203,7 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
           if (newTab) window.open(pagePath(project, title), "_blank");
           else void navigate(pagePath(project, title));
         }}
-        getTitles={() => getTitles(project)}
+        getTitles={() => getTitles(project).filter((title) => title !== savedTitle.current)}
         imageHandlers={{
           upload: async (file, signal) => (await api.uploadImage(project, file, signal)).path,
           onUploading: (value) => {

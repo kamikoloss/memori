@@ -30,7 +30,7 @@ import {
   renameProject,
   requireProject,
 } from "./projects.ts";
-import { listRooms, refreshRooms, removeRooms, renameRooms } from "./rooms.ts";
+import { listRooms, refreshRooms, removeRooms, renameRooms, settleRooms } from "./rooms.ts";
 import { searchPages } from "./search.ts";
 
 const MAX_QUERY_LENGTH = 100;
@@ -121,9 +121,12 @@ project.get("/page", async (c) => {
 project.put("/pages/:id", async (c) => {
   const body = parseSave(await c.req.json().catch(() => null));
   const id = pageId(c.req.param("id"));
-  const refresh = (ids: string[]) => refreshRooms(c.env.DB, ids);
-  const result = await savePage(c.env.DB, c.get("projectId"), id, body, refresh);
-  if (result.ok) await refresh([id]);
+  const projectId = c.get("projectId");
+  const result = await savePage(c.env.DB, projectId, id, body, async (ids, renamed) => {
+    await refreshRooms(c.env.DB, ids);
+    await settleRooms(renamed, projectId);
+  });
+  if (result.ok) await refreshRooms(c.env.DB, [id]);
   return c.json(result);
 });
 project.delete("/pages/:id", async (c) => {

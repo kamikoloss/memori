@@ -38,6 +38,10 @@ export async function listRooms(db: D1Database, projectId: string): Promise<stri
 export const refreshRooms = async (db: D1Database, ids: string[]) =>
   callRooms(await withRooms(db, ids), (room) => room.actions.refresh());
 
+/** リンクの書き換えで名前も変わったページの部屋を、誰も開いていなくても動かし、リンク元の書き換えを続ける */
+export const settleRooms = (ids: string[], projectId: string) =>
+  callRooms(ids, (room) => room.actions.settle(projectId));
+
 /** ページを消したことを知らせ、部屋に残っている内容も消す */
 export const removeRooms = (ids: string[]) => callRooms(ids, (room) => room.actions.remove());
 

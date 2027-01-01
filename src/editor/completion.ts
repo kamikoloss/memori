@@ -8,7 +8,7 @@ import {
 import { EditorState, type Extension } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
 import { extractLinks, titleKey } from "../syntax";
-import { lineInfoAt } from "./decorations";
+import { linksWorkAt } from "./decorations";
 
 function applyLink(view: EditorView, { label }: Completion, from: number, to: number) {
   const closed = view.state.sliceDoc(to, to + 1) === "]";
@@ -24,8 +24,7 @@ const MAX_OPTIONS = 50;
 const linkSource = (getTitles: () => string[]) => (context: CompletionContext) => {
   const { state, pos } = context;
   const line = state.doc.lineAt(pos);
-  const { kind } = lineInfoAt(state, line.number);
-  if (kind !== "text" && kind !== "quote") return null;
+  if (!linksWorkAt(state, line.number)) return null;
 
   const match = context.matchBefore(/\[[^[\]]*$/);
   if (!match) return null;
