@@ -71,6 +71,9 @@ test.describe("スマホ", () => {
     await expect(button(page)).toBeHidden();
     await line(page, 1).tap();
     await expect(button(page)).toBeInViewport({ ratio: 1 });
+    const box = (await button(page).boundingBox())!;
+    const remove = (await page.getByRole("button", { name: "ページを削除" }).boundingBox())!;
+    expect(box.height).toBe(remove.height);
 
     // 長押しで文字を選んだ状態
     await page.evaluate(() => {
