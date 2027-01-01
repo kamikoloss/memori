@@ -72,7 +72,7 @@ export function ImageList() {
   };
 
   return (
-    <main className="wide images" aria-busy={!list && !failed}>
+    <main className="images" aria-busy={!list && !failed}>
       <h1>画像の管理</h1>
       {failed && (
         <p className="empty">
@@ -126,6 +126,14 @@ export function ImageList() {
       ))}
       {all.length > 0 && (
         <footer className="page-footer">
+          <button type="button" disabled={deleting || !chosen.length} onClick={remove}>
+            {deleting ? "削除中…" : "削除する"}
+          </button>
+          {chosen.length > 0 && (
+            <button type="button" disabled={deleting} onClick={() => setSelected(new Set())}>
+              選択をやめる
+            </button>
+          )}
           <div>
             <span role="status">
               {chosen.length
@@ -134,14 +142,6 @@ export function ImageList() {
             </span>
             {error && <p role="alert">{error}</p>}
           </div>
-          {chosen.length > 0 && (
-            <button type="button" disabled={deleting} onClick={() => setSelected(new Set())}>
-              選択をやめる
-            </button>
-          )}
-          <button type="button" disabled={deleting || !chosen.length} onClick={remove}>
-            {deleting ? "削除中…" : "削除する"}
-          </button>
         </footer>
       )}
     </main>

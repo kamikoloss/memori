@@ -5,6 +5,8 @@
   --muted: light-dark(#767b84, #8f959f);
   --surface: light-dark(#f2f3f5, #26292f);
   --border: light-dark(#d3d6db, #3d4149);
+  /* 場所の境目を示す線。入力欄やカードの枠より薄くする */
+  --line: light-dark(#e8eaed, #2c2f35);
   --accent: light-dark(#1668b8, #74b3f2);
 }
 * {
@@ -16,10 +18,20 @@ body {
   color: var(--text);
   font-family: system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
 }
+/* ヘッダーも中身も、どの画面でもこの幅にする */
+#root {
+  max-width: 760px;
+  min-height: 100vh;
+  margin: 0 auto;
+}
+@media (min-width: 800px) {
+  #root {
+    border: solid var(--line);
+    border-width: 0 1px;
+  }
+}
 header,
 main {
-  max-width: 760px;
-  margin: 0 auto;
   padding: 16px 20px;
 }
 html {
@@ -29,9 +41,10 @@ html {
 header {
   display: grid;
   /* 入力欄が無い画面でも高さを変えない */
-  grid-template: 36px / minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
+  grid-template: 36px / minmax(0, 1fr) minmax(0, 360px) auto;
   align-items: center;
   gap: 8px 20px;
+  border-bottom: 1px solid var(--line);
 }
 .logo {
   color: var(--muted);
@@ -53,12 +66,25 @@ button,
   text-decoration: none;
   cursor: pointer;
 }
-header,
-main.wide {
-  max-width: 1080px;
+/* 画面の中の区切り。線は左右の端まで引く */
+section,
+.form,
+.menu {
+  margin: 24px -20px 0;
+  padding: 20px 20px 0;
+  border-top: 1px solid var(--line);
+}
+/* すぐ上にヘッダーか下の帯の線があるので、重ねて引かない */
+.page-footer + section,
+.form:first-child {
+  margin-top: 0;
+}
+.form:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 section h2 {
-  margin: 32px 0 12px;
+  margin: 0 0 12px;
   color: var(--muted);
   font-size: 14px;
   font-weight: 400;
@@ -120,8 +146,9 @@ section h2 {
   position: sticky;
   bottom: 0;
   min-height: 34px;
-  margin-top: 24px;
-  padding: 8px 0;
+  margin: 24px -20px 0;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
   font-size: 13px;
@@ -205,7 +232,7 @@ header .button {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 12px;
-  margin: 0 0 40px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -222,10 +249,6 @@ header .button {
 .projects a:hover {
   border-color: var(--accent);
 }
-.form {
-  max-width: 440px;
-  margin-bottom: 48px;
-}
 .form label {
   display: block;
   margin-bottom: 8px;
@@ -234,6 +257,7 @@ header .button {
 }
 .form div {
   display: flex;
+  max-width: 440px;
   gap: 8px;
 }
 .settings {
@@ -265,7 +289,6 @@ header .button {
 }
 .help table {
   width: 100%;
-  max-width: 760px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -282,7 +305,7 @@ header .button {
 }
 .help td {
   padding: 8px 12px 8px 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   vertical-align: top;
   overflow-wrap: anywhere;
 }

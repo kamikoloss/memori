@@ -42,7 +42,7 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await expect(page.locator(".card strong")).toHaveText(["予定"]);
 });
 
-test("画面を切り替えても、ヘッダーの位置と高さは変わらない", async ({ page }) => {
+test("画面を切り替えても、ヘッダーの位置と高さ、中身の幅は変わらない", async ({ page }) => {
   await createPage(page.request, `長い\n${"行\n".repeat(80)}`);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 700 });
@@ -50,8 +50,11 @@ test("画面を切り替えても、ヘッダーの位置と高さは変わら�
     for (const path of ["/", projectPath(), pagePath("長い"), `${projectPath()}?settings`]) {
       await page.goto(path);
       await expect(page.locator("main")).not.toBeEmpty();
+      const header = (await page.locator("header").boundingBox())!;
+      const main = (await page.locator("main").boundingBox())!;
+      expect([main.x, main.width]).toEqual([header.x, header.width]);
       boxes.push([
-        await page.locator("header").boundingBox(),
+        header,
         await page.getByRole("link", { name: "[memori]" }).boundingBox(),
       ]);
     }

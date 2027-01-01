@@ -213,10 +213,6 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
         }}
       />
       <footer className="page-footer">
-        <div>
-          <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
-          {imageError && <p role="alert">{imageError}</p>}
-        </div>
         <input
           ref={fileInput}
           type="file"
@@ -242,6 +238,10 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
             ページを削除
           </button>
         )}
+        <div>
+          <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
+          {imageError && <p role="alert">{imageError}</p>}
+        </div>
       </footer>
       {related.direct.length > 0 && (
         <section aria-label="関連ページ">

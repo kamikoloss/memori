@@ -61,7 +61,7 @@ export function ProjectSettings({ project, onChange }: Props) {
   };
 
   return (
-    <main className="wide">
+    <main>
       <form className="form" onSubmit={rename}>
         <label htmlFor="project-name">プロジェクト名</label>
         <div>

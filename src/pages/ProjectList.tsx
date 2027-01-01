@@ -36,7 +36,7 @@ export function ProjectList({ projects, onCreate }: Props) {
   };
 
   return (
-    <main className="wide">
+    <main>
       {projects.length > 0 ? (
         <ul className="projects" aria-label="プロジェクト">
           {projects.map((p) => (

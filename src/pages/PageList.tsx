@@ -12,7 +12,7 @@ export function PageList({ project, query }: { project: string; query: string })
   }, [project]);
 
   return (
-    <main className="wide">
+    <main>
       {query ? <SearchResults project={project} query={query} /> : <AllPages project={project} />}
     </main>
   );
