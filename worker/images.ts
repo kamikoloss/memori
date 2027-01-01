@@ -1,3 +1,4 @@
+import type { R2Bucket } from "void/cloudflare";
 import { HTTPException } from "hono/http-exception";
 import {
   imageError,

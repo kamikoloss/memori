@@ -1,12 +1,12 @@
-import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { decode, verifyWithJwks } from "hono/jwt";
+import { parse } from "hono/utils/cookie";
 import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
+import type { CloudEnv } from "void";
 
 /** userId は、Cloudflare Access でログインした人のメールアドレス */
-export type AppEnv = { Bindings: Env; Variables: { userId: string } };
+export type AppEnv = { Bindings: CloudEnv["Bindings"]; Variables: { userId: string } };
 
 // どちらも秘密ではない。Access アプリを作り直したら AUDIENCE も変わる
 export const ISSUER = "https://gloxinia.cloudflareaccess.com";
@@ -21,12 +21,12 @@ async function publicKeys(kid: unknown): Promise<HonoJsonWebKey[]> {
   if (cache && fresh && cache.keys.some((key) => key.kid === kid)) return cache.keys;
   const res = await fetch(`${ISSUER}/cdn-cgi/access/certs`);
   if (!res.ok) throw new Error(`Access の公開鍵を取得できません (${res.status})`);
-  const { keys } = await res.json<{ keys: HonoJsonWebKey[] }>();
+  const { keys } = (await res.json()) as { keys: HonoJsonWebKey[] };
   cache = { keys, fetchedAt: Date.now() };
   return keys;
 }
 
-async function accessUser(token: string | undefined): Promise<string | null> {
+async function accessUser(token: string | null): Promise<string | null> {
   if (!token) return null;
   let kid: unknown;
   try {
@@ -52,14 +52,17 @@ async function accessUser(token: string | undefined): Promise<string | null> {
  * 手元では Access を通らないので、決まった人として扱う。テストは dev_user で人を切り替える。
  * 公開先のホスト名が localhost になることはないので、本番でここを通ることはない
  */
-function localUser(c: Context): string | null {
-  if (new URL(c.req.url).hostname !== "localhost") return null;
-  return getCookie(c, "dev_user") ?? "dev@localhost";
+function localUser(request: Request): string | null {
+  if (new URL(request.url).hostname !== "localhost") return null;
+  return parse(request.headers.get("Cookie") ?? "").dev_user ?? "dev@localhost";
 }
 
 /** Access の設定が外れても誰でも読み書きできる状態にならないよう、トークンを必ず確かめる */
+export const userOf = async (request: Request): Promise<string | null> =>
+  localUser(request) ?? (await accessUser(request.headers.get("Cf-Access-Jwt-Assertion")));
+
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  const userId = localUser(c) ?? (await accessUser(c.req.header("Cf-Access-Jwt-Assertion")));
+  const userId = await userOf(c.req.raw);
   if (!userId) throw new HTTPException(401, { message: "ログインが必要です" });
   c.set("userId", userId);
   await next();

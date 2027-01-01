@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { ApiError, api, sessionAlive } from "../api";
 import { Editor, type EditorHandle } from "../editor/Editor";
 import { IMAGE_TYPES } from "../image";
 import { navigate, pagePath, projectPath, replacePath, setLeaveGuard } from "../router";
 import { extractLinks, titleOf } from "../syntax";
-import type { Page, PageResponse, Related } from "../types";
+import type { Page, Related } from "../types";
 import { Cards } from "./Cards";
-import { PageSaver, type SaveStatus } from "./saver";
+import { connectPage } from "./connect";
+import { PageSession, type SessionStatus } from "./session";
 import { addTitles, getTitles, loadTitles, removeTitle } from "./titles";
 
 const NO_RELATED: Related = { direct: [], hops: [] };
@@ -39,20 +40,17 @@ export function PageView({ project, title, initialText = "" }: Props) {
   );
   const [failed, setFailed] = useState(false);
 
-  const show = useCallback(({ page, related }: PageResponse, fallbackTitle: string) => {
-    setLoaded({ page: page ?? newPage(`${fallbackTitle}\n`), related });
-  }, []);
-
   const load = useCallback(
     async (target: string) => {
       setFailed(false);
       try {
-        show(await api.getPage(project, target), target);
+        const { page, related } = await api.getPage(project, target);
+        setLoaded({ page: page ?? newPage(`${target}\n`), related });
       } catch {
         setFailed(true);
       }
     },
-    [project, show],
+    [project],
   );
 
   useEffect(() => {
@@ -73,146 +71,134 @@ export function PageView({ project, title, initialText = "" }: Props) {
     );
   }
   if (!loaded) return <main aria-busy="true" />;
-  const { page } = loaded;
   return (
-    <PageEditor
-      key={`${page.id}:${page.version}`}
-      {...loaded}
-      project={project}
-      initialText={page.version === 0 && initialText ? initialText : page.text}
-      onReload={show}
-    />
+    <PageEditor key={loaded.page.id} {...loaded} project={project} initialText={initialText} />
   );
 }
 
-const STATUS_TEXT: Record<SaveStatus, string> = {
+const STATUS_TEXT: Record<SessionStatus, string> = {
   saved: "",
   pending: "保存中…",
+  offline: "接続が切れています。編集は続けられ、つながると保存されます",
   untitled: "1行目にタイトルを書くと保存されます",
   duplicate: "同じタイトルのページがあるため保存できません",
+  toolong: "タイトルか本文が長すぎるため保存できません",
   error: "保存できませんでした。自動で再試行します",
-  conflict: "",
+};
+
+const ENDED_TEXT = {
+  page: "このページは削除されました。",
+  project: "プロジェクトの名前が変わったか、削除されました。",
 };
 
 interface EditorProps extends Loaded {
   project: string;
   initialText: string;
-  onReload: (res: PageResponse, fallbackTitle: string) => void;
 }
 
-function PageEditor({
-  project,
-  page,
-  related: initialRelated,
-  initialText,
-  onReload,
-}: EditorProps) {
-  const [status, setStatus] = useState<SaveStatus>("saved");
+function PageEditor({ project, page, related: initialRelated, initialText }: EditorProps) {
+  const [status, setStatus] = useState<SessionStatus>("saved");
+  const [ended, setEnded] = useState<keyof typeof ENDED_TEXT | null>(null);
   const [related, setRelated] = useState(initialRelated);
   const [exists, setExists] = useState(page.version > 0);
-  const saverRef = useRef<PageSaver>(null);
   const savedTitle = useRef(page.title);
+  const removing = useRef(false);
   const editorRef = useRef<EditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
   const [imageError, setImageError] = useState("");
 
-  useEffect(() => {
-    document.title = `${page.title || "新しいページ"} - ${project}`;
-    const saver = new PageSaver({
+  const [session] = useState(() => {
+    const created: PageSession = new PageSession({
       page,
-      save: (id, body) => api.savePage(project, id, body),
+      connect: (isNew) => connectPage(project, page.id, isNew),
       onStatus: setStatus,
-      onSaved: (text, result) => {
-        const title = titleOf(text);
+      onSaved: ({ title, related }) => {
         setExists(true);
-        if (result.related) setRelated(result.related);
+        if (related) setRelated(related);
         // 変更前のタイトルを補完の候補に残さない
         if (title !== savedTitle.current) removeTitle(project, savedTitle.current);
-        addTitles(project, [...extractLinks(text.split("\n")), title]);
+        addTitles(project, [...extractLinks(created.text.toString().split("\n")), title]);
         savedTitle.current = title;
         document.title = `${title} - ${project}`;
         replacePath(pagePath(project, title));
       },
+      onDeleted: () => {
+        if (!removing.current) setEnded("page");
+      },
+      onRenamed: async (name) => {
+        await created.flush();
+        if (!created.dirty) location.replace(pagePath(name, savedTitle.current));
+      },
+      onReady: sessionAlive,
+      onUnreachable: () => {
+        // WebSocket では理由が分からないので、ログインの期限とプロジェクトの有無を API で確かめる
+        api.getProject(project).catch((e) => {
+          if (!(e instanceof ApiError && e.status === 404)) return;
+          created.stop();
+          setEnded("project");
+        });
+      },
     });
-    saverRef.current = saver;
-    if (initialText !== page.text) saver.change(initialText);
+    return created;
+  });
+
+  useEffect(() => {
+    document.title = `${page.title || "新しいページ"} - ${project}`;
+    const stop = session.start();
+    if (initialText && page.version === 0) session.edit(initialText);
 
     const removeGuard = setLeaveGuard(async () => {
       if (uploading.current && !confirm("画像をアップロードしています。やめて移動しますか?")) {
         return false;
       }
-      await saver.flush();
-      return !saver.dirty || confirm("保存できていない変更があります。破棄して移動しますか?");
+      await session.flush();
+      return !session.dirty || confirm("保存できていない変更があります。破棄して移動しますか?");
     });
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (saver.dirty || uploading.current) e.preventDefault();
+      if (session.dirty || uploading.current) e.preventDefault();
     };
-    const onVisibility = async () => {
-      if (document.visibilityState === "hidden") {
-        void saver.flush();
-        return;
-      }
-      // 別の端末で更新されていたら、編集を始める前に読み直す
-      if (saver.dirty || uploading.current || saver.savedVersion === 0) return;
-      const res = await api.getPage(project, savedTitle.current).catch(() => null);
-      if (saverRef.current !== saver || saver.dirty || uploading.current) return;
-      if (res?.page?.id === page.id && res.page.version > saver.savedVersion) {
-        onReload(res, savedTitle.current);
-      }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") void session.flush();
     };
     addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      saver.dispose();
-      saverRef.current = null;
+      stop();
       removeGuard();
       removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [project, page, initialText, onReload]);
+  }, [project, page, initialText, session]);
 
   const remove = async () => {
-    const saver = saverRef.current;
-    if (!saver || !confirm(`「${savedTitle.current}」を削除しますか? 元に戻せません。`)) return;
+    if (!confirm(`「${savedTitle.current}」を削除しますか? 元に戻せません。`)) return;
+    removing.current = true;
     try {
-      await saver.flush();
+      await session.flush();
       await api.deletePage(project, page.id);
     } catch {
+      removing.current = false;
       alert("削除できませんでした。");
       return;
     }
-    saver.dispose();
     // 削除したページの未保存分は確認せずに捨てる
     setLeaveGuard(async () => true);
     await navigate(projectPath(project));
   };
 
-  const reload = async () => {
-    // 相手がタイトルも変えているかもしれないので、競合した内容のタイトルで探す
-    const title = saverRef.current?.remote?.title ?? savedTitle.current;
-    const res = await api.getPage(project, title).catch(() => null);
-    if (res) onReload(res, title);
-  };
-
   return (
     <main>
-      {status === "conflict" && (
-        <div className="conflict" role="alert">
-          <p>このページは別の場所で更新されました。どちらの内容を残しますか?</p>
-          <button type="button" onClick={reload}>
-            最新の内容を読み込む
-          </button>
-          <button type="button" onClick={() => saverRef.current?.overwrite()}>
-            今の内容で上書きする
-          </button>
+      {ended && (
+        <div className="ended" role="alert">
+          {ENDED_TEXT[ended]}書きかけの内容は、ここからコピーできます。
         </div>
       )}
       <Editor
         ref={editorRef}
-        initialText={initialText}
-        onChange={(text, titleEditing) => saverRef.current?.change(text, titleEditing)}
-        onTitleEditing={(titleEditing) => saverRef.current?.setTitleEditing(titleEditing)}
+        session={session}
+        readOnly={ended !== null}
+        onTitleEditing={(titleEditing) => session.setTitleEditing(titleEditing)}
         onOpenPage={(title, newTab) => {
           if (newTab) window.open(pagePath(project, title), "_blank");
           else void navigate(pagePath(project, title));
@@ -228,7 +214,7 @@ function PageEditor({
       />
       <footer className="page-footer">
         <div>
-          <span role="status">{STATUS_TEXT[status]}</span>
+          <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
           {imageError && <p role="alert">{imageError}</p>}
         </div>
         <input
@@ -244,10 +230,14 @@ function PageEditor({
             e.target.value = "";
           }}
         />
-        <button type="button" onClick={() => fileInput.current?.click()}>
+        <button
+          type="button"
+          disabled={ended !== null}
+          onClick={() => fileInput.current?.click()}
+        >
           画像を追加
         </button>
-        {exists && (
+        {exists && !ended && (
           <button type="button" onClick={remove}>
             ページを削除
           </button>

@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // 開発用とは別のローカル DB を毎回作り直して使う
 const STATE = ".cloudflare/e2e-state";
+const DATABASE = "81bda680-da01-42a0-8161-c21a25c86f32";
 
 export default defineConfig({
   testDir: "e2e",
@@ -11,7 +12,7 @@ export default defineConfig({
   webServer: {
     command: [
       `rm -rf ${STATE}`,
-      `npm run db:local -- --persist-to ${STATE}`,
+      `npx cf d1 migrations apply ${DATABASE} --local --persist-to ${STATE}`,
       "npm run build",
       "npm run preview -- --port 4173 --strictPort",
     ].join(" && "),

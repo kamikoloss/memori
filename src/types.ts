@@ -1,5 +1,8 @@
 /** ブラウザと Worker の間でやりとりするデータ */
 
+export const MAX_TITLE_LENGTH = 200;
+export const MAX_TEXT_LENGTH = 500_000;
+
 export interface Project {
   name: string;
 }

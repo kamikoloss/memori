@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import {
   api,
+  breakable,
   createPage,
   createProject,
   fetchText,
@@ -67,17 +68,20 @@ test("ほかのサイトからの書き込みを断る", async ({ page }) => {
 test("ログインの期限が切れても、書きかけを失わずに続けられる", async ({ page }) => {
   const title = unique("長居");
   await createPage(page.request, `${title}\n`);
+  const setOnline = await breakable(page.context());
   await page.goto(pagePath(title));
   await line(page, 1).click();
-  // 期限が切れたとき、Access は Worker を呼ばずに 401 を返す
+  // 期限が切れたとき、Access は Worker を呼ばずに 401 を返す。WebSocket もつながらない
   await page.route("**/api/**", (route) => {
     expect(route.request().headers()["x-requested-with"]).toBe("XMLHttpRequest");
     return route.fulfill({ status: 401, body: "" });
   });
+  setOnline(false);
   await page.keyboard.type("書きかけ");
   const notice = page.getByRole("alert");
   await expect(notice.getByRole("link")).toHaveAttribute("target", "_blank");
   await page.unroute("**/api/**");
+  setOnline(true);
   await expect.poll(() => fetchText(page, title), { timeout: 10_000 }).toBe(`${title}\n書きかけ`);
   await expect(notice).toHaveCount(0);
 });

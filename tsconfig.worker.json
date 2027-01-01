@@ -1,15 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": [
-      "ES2023"
-    ],
-    "types": [],
-    "allowImportingTsExtensions": true
+    "lib": ["ES2023"],
+    "types": ["void/env"]
   },
-  "include": [
-    "worker",
-    "cloudflare.config.ts",
-    ".cloudflare/types"
-  ]
+  "include": ["worker", "void.config.ts", ".void/*.d.ts"]
 }

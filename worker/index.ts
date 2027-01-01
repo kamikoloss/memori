@@ -3,7 +3,13 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { normalizeProjectName, projectNameError } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
-import type { ProjectImages, ProjectInfo, SaveRequest } from "../src/types.ts";
+import {
+  MAX_TEXT_LENGTH,
+  MAX_TITLE_LENGTH,
+  type ProjectImages,
+  type ProjectInfo,
+  type SaveRequest,
+} from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
 import { deleteSelectedImages, getImage, listImages, saveImage } from "./images.ts";
 import {
@@ -11,7 +17,6 @@ import {
   getPageByTitle,
   listPages,
   listTitles,
-  MAX_TEXT_LENGTH,
   savePage,
 } from "./pages.ts";
 import {
@@ -25,9 +30,9 @@ import {
   renameProject,
   requireProject,
 } from "./projects.ts";
+import { listRooms, refreshRooms, removeRooms, renameRooms } from "./rooms.ts";
 import { searchPages } from "./search.ts";
 
-const MAX_TITLE_LENGTH = 200;
 const MAX_QUERY_LENGTH = 100;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -88,10 +93,13 @@ project.patch("/", async (c) => {
   const name = parseProjectName(await c.req.json().catch(() => null));
   const renamed = await renameProject(c.env.DB, c.get("projectId"), name);
   if (!renamed) throw nameTaken();
+  await renameRooms(await listRooms(c.env.DB, c.get("projectId")), renamed.name);
   return c.json(renamed);
 });
 project.delete("/", async (c) => {
+  const rooms = await listRooms(c.env.DB, c.get("projectId"));
   await deleteProject(c.env.DB, c.env.IMAGES, c.get("projectId"));
+  await removeRooms(rooms);
   return c.body(null, 204);
 });
 project.get("/pages", async (c) =>
@@ -109,12 +117,19 @@ project.get("/page", async (c) => {
   if (!title) throw badRequest("title が必要です");
   return c.json(await getPageByTitle(c.env.DB, c.get("projectId"), title));
 });
+// 画面からの編集は部屋(routes/api/live)を通る。こちらは、画面を開かずに書き込むためのもの
 project.put("/pages/:id", async (c) => {
   const body = parseSave(await c.req.json().catch(() => null));
-  return c.json(await savePage(c.env.DB, c.get("projectId"), pageId(c.req.param("id")), body));
+  const id = pageId(c.req.param("id"));
+  const refresh = (ids: string[]) => refreshRooms(c.env.DB, ids);
+  const result = await savePage(c.env.DB, c.get("projectId"), id, body, refresh);
+  if (result.ok) await refresh([id]);
+  return c.json(result);
 });
 project.delete("/pages/:id", async (c) => {
-  await deletePage(c.env.DB, c.get("projectId"), pageId(c.req.param("id")));
+  const id = pageId(c.req.param("id"));
+  const deleted = await deletePage(c.env.DB, c.get("projectId"), id);
+  if (deleted) await removeRooms([id]);
   return c.body(null, 204);
 });
 project.post("/images", async (c) =>
