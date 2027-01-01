@@ -54,6 +54,8 @@ addEventListener("popstate", async () => {
   show(to);
 });
 
+export const currentLocation = () => current;
+
 export function useLocation(): Location {
   return useSyncExternalStore(
     (listener) => {

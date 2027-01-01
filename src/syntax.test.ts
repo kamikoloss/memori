@@ -8,10 +8,19 @@ import {
   isLinkable,
   linkEdit,
   parseInline,
-  renameLinks,
+  isLinkableFrom,
+  rewriteLinks,
   titleKey,
   titleOf,
 } from "./syntax";
+
+/** 同じプロジェクトへのリンクだけを書き換える */
+const renameLinks = (text: string, from: ReadonlySet<string>, to: string, keepTitle = false) =>
+  rewriteLinks(
+    text,
+    (link) => (link.type === "link" && from.has(titleKey(link.title)) ? to : null),
+    keepTitle,
+  );
 
 describe("parseInline", () => {
   it("ページリンクの位置とタイトルを返す", () => {
@@ -218,4 +227,56 @@ describe("linkEdit", () => {
     "%s は変えない",
     (before) => expect(apply(before)).toBeNull(),
   );
+});
+
+describe("別のプロジェクトへのリンク", () => {
+  const link = (src: string) => {
+    const [node] = parseInline(src);
+    return node?.type === "project-link" ? [node.project, node.title] : node?.type;
+  };
+
+  it.each<[string, unknown]>([
+    ["[/仕事/会議 メモ]", ["仕事", "会議 メモ"]],
+    ["[/仕事/a/b]", ["仕事", "a/b"]],
+    ["[/仕事]", ["仕事", null]],
+    ["[/仕事/]", ["仕事", null]],
+    ["[/ 斜体]", "deco"],
+    ["[/_ 斜体]", "deco"],
+    ["[/- 仕事/メモ]", "deco"],
+    // プロジェクト名にならないものは、これまでどおり同じプロジェクトのページ
+    ["[/a b/c]", "link"],
+    ["[/a.b]", "link"],
+    ["[/api/x]", "link"],
+    ["[//a]", "link"],
+    ["[/]", "link"],
+    ["[a/b]", "link"],
+    ["[/仕事/x https://example.com]", "url"],
+    ["[/api/images/0123/a.png]", "link"],
+  ])("%s", (src, expected) => expect(link(src)).toEqual(expected));
+
+  it("同じプロジェクトへのリンクには数えない", () => {
+    expect(extractLinks(["題", "[a] [/仕事/b] [* [/仕事]]"])).toEqual(["a"]);
+    expect(isLinkable("/仕事/b")).toBe(false);
+    expect(isLinkableFrom("仕事", "/仕事/b")).toBe(true);
+    expect(isLinkableFrom("仕事", "a]")).toBe(false);
+  });
+
+  it("タイトルと抜粋では、ページ名だけにする", () => {
+    expect(titleOf("[/仕事/会議] の続き")).toBe("会議 の続き");
+    expect(titleOf("[/仕事] の予定")).toBe("仕事 の予定");
+    expect(excerptOf("題\n[/仕事/会議] へ")).toBe("会議 へ");
+  });
+
+  it("書き換える。記法が崩れるなら変えない", () => {
+    const to = (name: string) => (text: string) =>
+      rewriteLinks(text, (l) => (l.type === "project-link" ? `/${name}/${l.title}` : null));
+    expect(to("新")("題\n[a] [/旧/a] `[/旧/a]`\ntable:\n x\t[/旧/b]")).toBe(
+      "題\n[a] [/新/a] `[/旧/a]`\ntable:\n x\t[/新/b]",
+    );
+    expect(to("_")("題\n[/旧/- a]")).toBe("題\n[/旧/- a]");
+  });
+
+  it("選んだ文字を囲める", () => {
+    expect(linkEdit("/仕事/会議", 0, 6)?.insert).toBe("[/仕事/会議]");
+  });
 });

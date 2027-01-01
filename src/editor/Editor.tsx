@@ -7,8 +7,8 @@ import type { Text } from "yjs";
 import type { PageSession } from "../pages/session";
 import { diffText } from "../ytext";
 import { keepFocusAfterAlt, notationKeymap } from "./commands";
-import { linkInput } from "./completion";
-import { notation } from "./decorations";
+import { linkInput, type LinkTargets } from "./completion";
+import { type LinkTarget, notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
 import { linkShortcut } from "./link";
 import { insertTable, tableEditing } from "./tables";
@@ -26,9 +26,8 @@ interface Props {
   readOnly: boolean;
   /** カーソルがタイトルの行に入った、または離れた */
   onTitleEditing: (titleEditing: boolean) => void;
-  onOpenPage: (title: string, newTab: boolean) => void;
-  /** リンク補完に出す、ほかのページのタイトル */
-  getTitles: () => string[];
+  onOpenPage: (target: LinkTarget, newTab: boolean) => void;
+  linkTargets: LinkTargets;
   imageHandlers: ImageHandlers;
 }
 
@@ -43,20 +42,25 @@ export function Editor({
   readOnly,
   onTitleEditing,
   onOpenPage,
-  getTitles,
+  linkTargets,
   imageHandlers,
 }: Props) {
   const viewRef = useRef<EditorView>(null);
   const host = useRef<HTMLDivElement>(null);
   const editableRef = useRef(new Compartment());
-  const handlers = useRef({ onTitleEditing, onOpenPage, getTitles, imageHandlers });
+  const handlers = useRef({ onTitleEditing, onOpenPage, linkTargets, imageHandlers });
   useEffect(() => {
-    handlers.current = { onTitleEditing, onOpenPage, getTitles, imageHandlers };
+    handlers.current = { onTitleEditing, onOpenPage, linkTargets, imageHandlers };
   });
   const latestImageHandlers = useRef<ImageHandlers>({
     upload: (...args) => handlers.current.imageHandlers.upload(...args),
     onUploading: (uploading) => handlers.current.imageHandlers.onUploading(uploading),
     onError: (message) => handlers.current.imageHandlers.onError(message),
+  });
+  const latestTargets = useRef<LinkTargets>({
+    titles: () => handlers.current.linkTargets.titles(),
+    projects: () => handlers.current.linkTargets.projects(),
+    titlesOf: (project) => handlers.current.linkTargets.titlesOf(project),
   });
   useImperativeHandle(ref, () => ({
     addImages: (files) => {
@@ -85,10 +89,10 @@ export function Editor({
           keepFocusAfterAlt(),
           images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
-          linkInput(() => handlers.current.getTitles()),
+          linkInput(latestTargets.current),
           tableEditing({
             openPage: (...args) => handlers.current.onOpenPage(...args),
-            getTitles: () => handlers.current.getTitles(),
+            linkTargets: latestTargets.current,
             imageHandlers: latestImageHandlers.current,
           }),
           keymap.of([...notationKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),

@@ -16,6 +16,7 @@ import {
 } from "@codemirror/view";
 import {
   classifyLines,
+  type AnyLinkNode,
   type InlineNode,
   type LineInfo,
   parseInline,
@@ -167,6 +168,12 @@ export const decoClass = (n: DecoNode) =>
     .filter(Boolean)
     .join(" ");
 
+/** リンクの要素に付ける属性。title が空なら、プロジェクトの一覧を指す */
+export const linkData = (n: AnyLinkNode): Record<string, string> =>
+  n.type === "link"
+    ? { "data-page": n.title }
+    : { "data-page": n.title ?? "", "data-project": n.project };
+
 /** head はカーソルの位置。フォーカスがなければ -1 */
 function decorateInline(
   nodes: InlineNode[],
@@ -186,9 +193,10 @@ function decorateInline(
         syntax(n.innerTo, n.to);
         break;
       }
-      case "link": {
+      case "link":
+      case "project-link": {
         // 編集中の行ではクリックをカーソル移動に使うので、data 属性を付けない
-        const attributes = raw ? undefined : { "data-page": n.title };
+        const attributes = raw ? undefined : linkData(n);
         syntax(n.from, n.from + 1);
         out.push(
           Decoration.mark({ class: "cm-page-link", attributes }).range(n.from + 1, n.to - 1),
@@ -233,7 +241,7 @@ function decorateInline(
 function decorateTitle(text: string, raw: boolean, out: Range<Decoration>[]) {
   const own = titleKey(titleOf(text));
   for (const link of titleLinks(text)) {
-    if (titleKey(link.title) !== own) {
+    if (link.type === "project-link" || titleKey(link.title) !== own) {
       decorateInline([link], raw, -1, out);
       continue;
     }
@@ -357,8 +365,15 @@ const decorationPlugin = ViewPlugin.fromClass(
   },
 );
 
+export interface LinkTarget {
+  /** 別のプロジェクトへのリンクのときだけ入る */
+  project?: string;
+  /** null なら、プロジェクトの一覧 */
+  title: string | null;
+}
+
 export interface LinkHandlers {
-  openPage: (title: string, newTab: boolean) => void;
+  openPage: (target: LinkTarget, newTab: boolean) => void;
 }
 
 export function linkClickHandlers({ openPage }: LinkHandlers) {
@@ -376,8 +391,9 @@ export function linkClickHandlers({ openPage }: LinkHandlers) {
     click: (e: MouseEvent) => {
       const el = find(e);
       if (!el) return false;
-      if (el.dataset.page) openPage(el.dataset.page, e.ctrlKey || e.metaKey);
-      else if (el.dataset.href) window.open(el.dataset.href, "_blank", "noopener,noreferrer");
+      const { page, project, href } = el.dataset;
+      if (page !== undefined) openPage({ project, title: page || null }, e.ctrlKey || e.metaKey);
+      else if (href) window.open(href, "_blank", "noopener,noreferrer");
       return true;
     },
   };

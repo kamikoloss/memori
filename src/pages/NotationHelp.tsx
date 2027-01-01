@@ -42,6 +42,12 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
         pageLink("ページ名"),
         "[ を打つと候補が出ます。まだ無いページでも構いません",
       ],
+      [
+        "[/仕事/会議メモ]",
+        pageLink("/仕事/会議メモ"),
+        "別のプロジェクトのページへのリンク。自分のプロジェクトだけで働きます。[/ を打つと候補が出ます。/ の後ろに空白を入れると斜体になります",
+      ],
+      ["[/仕事]", pageLink("/仕事"), "プロジェクトの一覧へのリンク"],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
       [

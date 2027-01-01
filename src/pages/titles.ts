@@ -15,15 +15,15 @@ function candidates(project: string): Candidates {
   return found;
 }
 
-export function loadTitles(project: string) {
+export function loadTitles(project: string): Promise<void> {
   const target = candidates(project);
-  target.loading ??= api.listTitles(project).then(
+  return (target.loading ??= api.listTitles(project).then(
     (titles) => addTitles(project, titles),
     () => {
       // 補完が効かないだけなので、次にページを開いたときに取り直す
       target.loading = undefined;
     },
-  );
+  ));
 }
 
 export function addTitles(project: string, added: string[]) {
@@ -41,3 +41,9 @@ export function forgetTitles(project: string) {
 }
 
 export const getTitles = (project: string) => [...candidates(project).titles.values()];
+
+/** まだ取得していなければ、待ってから返す */
+export async function fetchTitles(project: string): Promise<string[]> {
+  await loadTitles(project);
+  return getTitles(project);
+}

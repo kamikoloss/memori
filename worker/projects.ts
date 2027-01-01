@@ -5,8 +5,18 @@ import { projectKey } from "../src/project.ts";
 import type { Project } from "../src/types.ts";
 import type { AppEnv } from "./access.ts";
 import { deleteImages } from "./images.ts";
+import { type OnRelink, settleProject } from "./relink.ts";
 
 export type ProjectEnv = AppEnv & { Variables: { projectId: string } };
+
+/** 名前の変更に伴うリンク元の書き換えが途中で止まっているプロジェクトがあれば、続きをする */
+export async function resumeSettling(db: D1Database, userId: string, onRelink: OnRelink) {
+  const row = await db
+    .prepare("SELECT id FROM projects WHERE user_id = ?1 AND link_keys <> '[]' LIMIT 1")
+    .bind(userId)
+    .first<{ id: string }>();
+  if (row) await settleProject(db, row.id, onRelink);
+}
 
 export async function listProjects(db: D1Database, userId: string): Promise<Project[]> {
   const { results } = await db
@@ -52,20 +62,25 @@ export async function countPages(db: D1Database, id: string): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** 同じ名前がほかで使われていたら null を返す */
+/** 同じ名前がほかで使われていたら null を返す。続けて settleProject でリンク元を書き換える */
 export async function renameProject(
   db: D1Database,
   id: string,
   name: string,
 ): Promise<Project | null> {
   const { meta } = await db
-    .prepare("UPDATE OR IGNORE projects SET name = ?1, name_key = ?2 WHERE id = ?3")
+    .prepare(
+      `UPDATE OR IGNORE projects SET name = ?1, name_key = ?2,
+         link_keys = CASE WHEN name = ?1 THEN link_keys
+           ELSE json_insert(link_keys, '$[#]', name_key) END
+       WHERE id = ?3`,
+    )
     .bind(name, projectKey(name), id)
     .run();
   return meta.changes ? { name } : null;
 }
 
-/** 中のページと画像もすべて消す。リンクと検索の索引は、ページと一緒に消える */
+/** 中のページと画像もすべて消す。別のプロジェクトからのリンクは、本文に残す。リンクと検索の索引は、ページと一緒に消える */
 export async function deleteProject(
   db: D1Database,
   bucket: R2Bucket,

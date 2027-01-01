@@ -4,11 +4,11 @@ import { Editor, type EditorHandle } from "../editor/Editor";
 import { IMAGE_TYPES } from "../image";
 import { navigate, pagePath, projectPath, replacePath, setLeaveGuard } from "../router";
 import { extractLinks, titleOf } from "../syntax";
-import type { Page, Related } from "../types";
+import type { OtherCard, Page, Related } from "../types";
 import { Cards } from "./Cards";
 import { connectPage } from "./connect";
 import { PageSession, type SessionStatus } from "./session";
-import { addTitles, getTitles, loadTitles, removeTitle } from "./titles";
+import { addTitles, fetchTitles, getTitles, loadTitles, removeTitle } from "./titles";
 
 const NO_RELATED: Related = { direct: [], hops: [] };
 
@@ -23,6 +23,8 @@ const newPage = (text: string): Page => ({
 
 interface Props {
   project: string;
+  /** 使えるプロジェクトの名前。今のプロジェクトも含む */
+  projects: string[];
   /** null なら新しいページ */
   title: string | null;
   /** 新しいページに最初から入れておく内容 */
@@ -32,11 +34,12 @@ interface Props {
 interface Loaded {
   page: Page;
   related: Related;
+  others: OtherCard[];
 }
 
-export function PageView({ project, title, initialText = "" }: Props) {
+export function PageView({ project, projects, title, initialText = "" }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(() =>
-    title === null ? { page: newPage(""), related: NO_RELATED } : null,
+    title === null ? { page: newPage(""), related: NO_RELATED, others: [] } : null,
   );
   const [failed, setFailed] = useState(false);
 
@@ -44,8 +47,8 @@ export function PageView({ project, title, initialText = "" }: Props) {
     async (target: string) => {
       setFailed(false);
       try {
-        const { page, related } = await api.getPage(project, target);
-        setLoaded({ page: page ?? newPage(`${target}\n`), related });
+        const { page, related, others } = await api.getPage(project, target);
+        setLoaded({ page: page ?? newPage(`${target}\n`), related, others });
       } catch {
         setFailed(true);
       }
@@ -54,7 +57,7 @@ export function PageView({ project, title, initialText = "" }: Props) {
   );
 
   useEffect(() => {
-    loadTitles(project);
+    void loadTitles(project);
     if (title !== null) void load(title);
   }, [project, title, load]);
 
@@ -72,7 +75,13 @@ export function PageView({ project, title, initialText = "" }: Props) {
   }
   if (!loaded) return <main aria-busy="true" />;
   return (
-    <PageEditor key={loaded.page.id} {...loaded} project={project} initialText={initialText} />
+    <PageEditor
+      key={loaded.page.id}
+      {...loaded}
+      project={project}
+      projects={projects}
+      initialText={initialText}
+    />
   );
 }
 
@@ -93,13 +102,23 @@ const ENDED_TEXT = {
 
 interface EditorProps extends Loaded {
   project: string;
+  projects: string[];
   initialText: string;
 }
 
-function PageEditor({ project, page, related: initialRelated, initialText }: EditorProps) {
+function PageEditor({
+  project,
+  projects,
+  page,
+  related: initialRelated,
+  others: initialOthers,
+  initialText,
+}: EditorProps) {
   const [status, setStatus] = useState<SessionStatus>("saved");
   const [ended, setEnded] = useState<keyof typeof ENDED_TEXT | null>(null);
   const [related, setRelated] = useState(initialRelated);
+  const [others, setOthers] = useState(initialOthers);
+  const othersRequest = useRef(0);
   const [exists, setExists] = useState(page.version > 0);
   const savedTitle = useRef(page.title);
   const removing = useRef(false);
@@ -115,7 +134,15 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
       onStatus: setStatus,
       onSaved: ({ title, related }) => {
         setExists(true);
-        if (related) setRelated(related);
+        if (related) {
+          setRelated(related);
+          // 見てよい範囲が人によって違うので、部屋からは届かない
+          const request = ++othersRequest.current;
+          api.listOthers(project, page.id).then(
+            (next) => request === othersRequest.current && setOthers(next),
+            () => {},
+          );
+        }
         // 変更前のタイトルを補完の候補に残さない
         if (title !== savedTitle.current) removeTitle(project, savedTitle.current);
         addTitles(project, [...extractLinks(created.text.toString().split("\n")), title]);
@@ -199,11 +226,16 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
         session={session}
         readOnly={ended !== null}
         onTitleEditing={(titleEditing) => session.setTitleEditing(titleEditing)}
-        onOpenPage={(title, newTab) => {
-          if (newTab) window.open(pagePath(project, title), "_blank");
-          else void navigate(pagePath(project, title));
+        onOpenPage={({ project: target = project, title }, newTab) => {
+          const path = title === null ? projectPath(target) : pagePath(target, title);
+          if (newTab) window.open(path, "_blank");
+          else void navigate(path);
         }}
-        getTitles={() => getTitles(project).filter((title) => title !== savedTitle.current)}
+        linkTargets={{
+          titles: () => getTitles(project).filter((title) => title !== savedTitle.current),
+          projects: () => projects.filter((name) => name !== project),
+          titlesOf: fetchTitles,
+        }}
         imageHandlers={{
           upload: async (file, signal) => (await api.uploadImage(project, file, signal)).path,
           onUploading: (value) => {
@@ -254,6 +286,12 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
         <section aria-label="関連ページ">
           <h2>関連ページ</h2>
           <Cards project={project} pages={related.direct} />
+        </section>
+      )}
+      {others.length > 0 && (
+        <section aria-label="ほかのプロジェクトの関連ページ">
+          <h2>ほかのプロジェクトの関連ページ</h2>
+          <Cards project={project} pages={others} />
         </section>
       )}
       {related.hops.map((hop) => (
