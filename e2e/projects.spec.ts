@@ -42,6 +42,23 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await expect(page.locator(".card strong")).toHaveText(["予定"]);
 });
 
+test("画面を切り替えても、ヘッダーの位置と高さは変わらない", async ({ page }) => {
+  await createPage(page.request, `長い\n${"行\n".repeat(80)}`);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 700 });
+    const boxes = [];
+    for (const path of ["/", projectPath(), pagePath("長い"), `${projectPath()}?settings`]) {
+      await page.goto(path);
+      await expect(page.locator("main")).not.toBeEmpty();
+      boxes.push([
+        await page.locator("header").boundingBox(),
+        await page.getByRole("link", { name: "[memori]" }).boundingBox(),
+      ]);
+    }
+    expect(boxes).toEqual(Array(boxes.length).fill(boxes[0]));
+  }
+});
+
 test("リンク、2 hop リンク、補完は、プロジェクトの中だけで働く", async ({ page }) => {
   const { request } = page;
   const second = await createProject(request);

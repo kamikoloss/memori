@@ -22,10 +22,16 @@ main {
   margin: 0 auto;
   padding: 16px 20px;
 }
+html {
+  /* スクロールバーの有無で、画面を切り替えたときに横にずれないようにする */
+  scrollbar-gutter: stable;
+}
 header {
-  display: flex;
+  display: grid;
+  /* 入力欄が無い画面でも高さを変えない */
+  grid-template: 36px / minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
+  gap: 8px 20px;
 }
 .logo {
   color: var(--muted);
@@ -136,11 +142,20 @@ input {
   color: inherit;
   font: inherit;
 }
-.search {
-  display: block;
-  width: 100%;
-  max-width: 360px;
-  margin-bottom: 20px;
+.page-box {
+  display: flex;
+  height: 36px;
+}
+.page-box input {
+  padding-block: 0;
+  border-radius: 6px 0 0 6px;
+}
+.page-box .button {
+  display: flex;
+  align-items: center;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+  background: var(--surface);
 }
 button:disabled {
   opacity: 0.5;
@@ -206,9 +221,14 @@ header .button {
   gap: 8px;
 }
 .actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 16px;
+  justify-self: end;
   font-size: 13px;
+}
+@media (max-width: 640px) {
+  header {
+    grid-template: 36px 36px / minmax(0, 1fr) auto;
+  }
+  .page-box {
+    grid-area: 2 / 1 / auto / -1;
+  }
 }

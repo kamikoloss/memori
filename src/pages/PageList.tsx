@@ -4,13 +4,15 @@ import { Link } from "../Link";
 import { newPagePath, samplePath } from "../router";
 import type { PageListResponse } from "../types";
 import { Cards } from "./Cards";
-import { SearchResults, useSearch } from "./Search";
+import { SearchResults } from "./Search";
 
-export function PageList({ project }: { project: string }) {
-  const { query, box } = useSearch(project);
+export function PageList({ project, query }: { project: string; query: string }) {
+  useEffect(() => {
+    document.title = `${project} - memori`;
+  }, [project]);
+
   return (
     <main className="wide">
-      {box}
       {query ? <SearchResults project={project} query={query} /> : <AllPages project={project} />}
     </main>
   );
@@ -35,7 +37,6 @@ function AllPages({ project }: { project: string }) {
   };
 
   useEffect(() => {
-    document.title = `${project} - memori`;
     void load();
   }, []);
 

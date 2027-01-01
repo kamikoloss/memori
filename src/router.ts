@@ -30,6 +30,13 @@ export function replacePath(path: string) {
   current.path = path;
 }
 
+/** 履歴を増やさずに URL を変え、表示中の画面にも伝える */
+export function updatePath(path: string) {
+  replacePath(path);
+  current = { ...current };
+  for (const listener of listeners) listener();
+}
+
 export function setLeaveGuard(fn: () => Promise<boolean>) {
   guard = fn;
   return () => {
@@ -61,8 +68,14 @@ export const projectPath = (project: string) => `/${encodeURIComponent(project)}
 export const newPagePath = (project: string) => `${projectPath(project)}?new`;
 export const samplePath = (project: string) => `${projectPath(project)}?sample`;
 export const settingsPath = (project: string) => `${projectPath(project)}?settings`;
+export const searchPath = (project: string, query: string) =>
+  `${projectPath(project)}${query ? `?q=${encodeURIComponent(query)}` : ""}`;
 export const pagePath = (project: string, title: string) =>
   `${projectPath(project)}/${encodeURIComponent(title)}`;
+
+/** 一覧の画面で探している言葉 */
+export const queryOf = (path: string) =>
+  new URLSearchParams(path.split("?")[1]).get("q")?.trim() ?? "";
 
 /** `/プロジェクト名/ページ名` を読む。無い部分は null */
 export function parsePath(path: string): { project: string | null; title: string | null } {
