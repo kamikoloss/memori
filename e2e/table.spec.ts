@@ -219,13 +219,13 @@ test("2つの画面で同時に編集しても、変換中でも、表が壊れ�
   await cell(page, 2, 2).click();
   await cell(phone, 1, 0).click();
   await expect(page.getByRole("status")).toHaveText("");
-  setOnline(false);
+  await setOnline(false);
   await expect(page.getByRole("status")).toContainText("接続が切れています");
   await page.getByRole("button", { name: "下に行を追加" }).click();
   await page.keyboard.type("P");
   await phone.getByRole("button", { name: "右に列を追加" }).click();
   await phone.keyboard.type("Q");
-  setOnline(true);
+  await setOnline(true);
   await expect.poll(async () => (await fetchText(page, title))?.replace(/[^PQ]/g, "")).toMatch(/^(PQ|QP)$/);
   for (const device of [page, phone]) {
     await expect(device.locator(".cm-table tr")).toHaveCount(4);

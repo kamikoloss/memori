@@ -54,10 +54,15 @@ export async function breakable(context: BrowserContext) {
     };
     open.add(close);
   });
-  return (next: boolean) => {
+  return async (next: boolean) => {
     online = next;
     if (!next) for (const close of open) close();
     open.clear();
+    // つなぎ直すまでの間は、失敗するたびに延び、長さもばらつく。本物のブラウザのように、
+    // 通信が戻ったことを知らせて、すぐにつなぎ直させる
+    if (next) {
+      await Promise.all(context.pages().map((p) => p.evaluate(() => dispatchEvent(new Event("online")))));
+    }
   };
 }
 
