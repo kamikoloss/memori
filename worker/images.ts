@@ -1,5 +1,13 @@
 import { HTTPException } from "hono/http-exception";
-import { imageError, imagePath, imageTypeOf, newImageFile } from "../src/image.ts";
+import {
+  imageError,
+  imagePath,
+  imageTypeOf,
+  MAX_DELETE_IMAGES,
+  newImageFile,
+  parseImagePath,
+} from "../src/image.ts";
+import type { ImageInfo } from "../src/types.ts";
 
 /** プロジェクトの名前は変わるので、変わらない ID でまとめる */
 const keyOf = (projectId: string, file: string) => `${projectId}/${file}`;
@@ -42,6 +50,42 @@ export async function getImage(
       "Cross-Origin-Resource-Policy": "same-origin",
     },
   });
+}
+
+/** プロジェクトの画像をすべて、新しい順に返す */
+export async function listImages(bucket: R2Bucket, projectId: string): Promise<ImageInfo[]> {
+  const prefix = keyOf(projectId, "");
+  const images: ImageInfo[] = [];
+  let cursor: string | undefined;
+  do {
+    const res = await bucket.list({ prefix, cursor });
+    for (const { key, size, uploaded } of res.objects) {
+      const path = imagePath(projectId, key.slice(prefix.length));
+      images.push({ path, size, uploadedAt: uploaded.getTime() });
+    }
+    cursor = res.truncated ? res.cursor : undefined;
+  } while (cursor);
+  return images.sort((a, b) => b.uploadedAt - a.uploadedAt);
+}
+
+/** 選んだ画像を消す。1枚でも使ってよいプロジェクトのものでなければ、何も消さない */
+export async function deleteSelectedImages(
+  bucket: R2Bucket,
+  projectIds: Set<string>,
+  paths: unknown,
+): Promise<void> {
+  if (!Array.isArray(paths) || !paths.length || paths.length > MAX_DELETE_IMAGES) {
+    throw new HTTPException(400, { message: "消す画像の指定が不正です" });
+  }
+  const keys = paths.map((path) => {
+    const image = typeof path === "string" ? parseImagePath(path) : null;
+    if (!image) throw new HTTPException(400, { message: "消す画像の指定が不正です" });
+    if (!projectIds.has(image.projectId)) {
+      throw new HTTPException(404, { message: "画像がありません" });
+    }
+    return keyOf(image.projectId, image.file);
+  });
+  await bucket.delete(keys);
 }
 
 export async function deleteImages(bucket: R2Bucket, projectId: string): Promise<void> {

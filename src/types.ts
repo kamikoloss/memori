@@ -8,6 +8,19 @@ export interface ProjectInfo {
   pageCount: number;
 }
 
+export interface ImageInfo {
+  /** 画像の URL。消すときの指定にも使う */
+  path: string;
+  size: number;
+  uploadedAt: number;
+}
+
+export interface ProjectImages {
+  project: string;
+  /** 新しい順 */
+  images: ImageInfo[];
+}
+
 export interface PageCard {
   id: string;
   title: string;
