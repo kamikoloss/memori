@@ -46,13 +46,12 @@ describe("parseInline", () => {
     expect(parseInline("[javascript:alert(1) x]")[0]?.type).toBe("link");
   });
 
-  it("画像・タグ・インラインコード", () => {
+  it("画像・インラインコード", () => {
     expect(parseInline("[https://example.com/a.png]")[0]?.type).toBe("image");
-    expect(parseInline("#日本語 a#b")).toMatchObject([{ type: "tag", title: "日本語" }]);
     expect(parseInline("`[リンクではない]`")).toMatchObject([{ type: "code" }]);
   });
 
-  it.each(["[", "[]", "[ ]", "[閉じない", "`", "#", "]"])("未完成の記法 %s はただの文字", (src) => {
+  it.each(["[", "[]", "[ ]", "[閉じない", "`", "]", "#タグ"])("記法ではない %s はただの文字", (src) => {
     expect(parseInline(src)).toEqual([]);
   });
 });
@@ -73,7 +72,7 @@ describe("classifyLines", () => {
 
 it("extractLinks はコード内を無視し、重複を除く", () => {
   expect(
-    extractLinks(["[題]", "[A] #B [* [C]]", "code:x", " [D]", "[A] `[E]`"]),
+    extractLinks(["[題]", "[A] #X [B] [* [C]]", "code:x", " [D]", "[A] `[E]`"]),
   ).toEqual(["A", "B", "C"]);
 });
 
@@ -98,8 +97,8 @@ describe("renameLinks", () => {
     renameLinks(`題\n${body}`, new Set([titleKey(from)]), to).slice(2);
 
   it("リンクだけを書き換え、同じ文字列やコードは変えない", () => {
-    expect(rename("旧 名 [旧 名] [旧 名2] `[旧 名]`\n> [* 太字 [旧 名]]")).toBe(
-      "旧 名 [新] [旧 名2] `[旧 名]`\n> [* 太字 [新]]",
+    expect(rename("旧 名 #旧 [旧 名] [旧 名2] `[旧 名]`\n> [* 太字 [旧 名]]")).toBe(
+      "旧 名 #旧 [新] [旧 名2] `[旧 名]`\n> [* 太字 [新]]",
     );
     expect(rename("code:x\n [旧 名]\n[旧 名]")).toBe("code:x\n [旧 名]\n[新]");
     expect(renameLinks("[旧]\n[旧]", new Set(["旧"]), "新")).toBe("[旧]\n[新]");
@@ -111,11 +110,6 @@ describe("renameLinks", () => {
 
   it("外部リンクのラベルは変えない", () => {
     expect(rename("[旧 https://example.com]", "新", "旧")).toBe("[旧 https://example.com]");
-  });
-
-  it("タグは、タグにできないタイトルならリンクにする", () => {
-    expect(rename("#旧 #旧い a#旧", "新", "旧")).toBe("#新 #旧い a#旧");
-    expect(rename("[* #旧] x", "新 名", "旧")).toBe("[* [新 名]] x");
   });
 
   it("$ を含むタイトルもそのまま入る", () => {

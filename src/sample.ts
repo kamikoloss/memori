@@ -11,7 +11,6 @@ export const SAMPLE = `書き方のサンプル
  [ページリンク] は角括弧で囲むだけ。[ を打つと候補が出ます
  リンク先のページはまだ無くても構いません。押して書き始めると作られます
  同じリンクを持つページは、ページの下に並びます
- #タグ も使えます
  [Cloudflare のドキュメント https://developers.cloudflare.com/] や https://example.com
 
 [** 文字の装飾]

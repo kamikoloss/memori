@@ -27,7 +27,6 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: R
           を入れ、もう一度押すと ] の後ろへ抜けます
         </>,
       ],
-      ["#タグ", pageLink("#タグ"), "[タグ] と同じページへのリンクです。行の途中では前に空白が要ります"],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
       [
