@@ -3,7 +3,9 @@ import { createPage, line, pagePath, test } from "./helpers";
 
 test("記法のヘルプの見え方が、エディターでの表示と合っている", async ({ page }) => {
   await page.goto("/");
-  const rows = page.getByRole("region", { name: "記法" }).locator("tr:has(td)");
+  await page.getByRole("link", { name: "記法のヘルプ" }).click();
+  await expect(page).toHaveURL("/?help");
+  const rows = page.locator("tr:has(td)");
   await expect(rows.first()).toBeVisible();
   const examples = await rows.evaluateAll((trs) =>
     trs.map((tr) => ({

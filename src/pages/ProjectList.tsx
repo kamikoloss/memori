@@ -2,9 +2,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { Link } from "../Link";
 import { normalizeProjectName, projectNameError } from "../project";
-import { navigate, projectPath } from "../router";
+import { HELP_PATH, navigate, projectPath } from "../router";
 import type { Project } from "../types";
-import { NotationHelp } from "./NotationHelp";
 
 interface Props {
   projects: Project[];
@@ -65,7 +64,9 @@ export function ProjectList({ projects, onCreate }: Props) {
         </div>
         {error && <p role="alert">{error}</p>}
       </form>
-      <NotationHelp />
+      <Link href={HELP_PATH} className="button">
+        記法のヘルプ
+      </Link>
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
 import "../editor/editor.css";
 
 const bullet = (indent: number, text: string) => (
@@ -83,9 +83,13 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: R
 ];
 
 export function NotationHelp() {
+  useEffect(() => {
+    document.title = "記法のヘルプ - memori";
+  }, []);
+
   return (
-    <section className="help" aria-labelledby="help-title">
-      <h2 id="help-title">記法</h2>
+    <main className="wide help">
+      <h1>記法のヘルプ</h1>
       <p>1行目がページのタイトルになります。カーソルのある行だけ、記法がそのまま見えます。</p>
       <table>
         <thead>
@@ -115,6 +119,6 @@ export function NotationHelp() {
           </tbody>
         ))}
       </table>
-    </section>
+    </main>
   );
 }
