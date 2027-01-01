@@ -9,12 +9,12 @@ CREATE VIRTUAL TABLE page_search USING fts5 (
   tokenize = "ascii tokenchars '!""#$%&''()*+,-./:;<=>?@[\]^_`{|}~'"
 );
 
--- どのページのどの時点の内容を索引に入れたか。pages と updated_at が違えば、次の検索で入れ直す。
+-- どのページのどの versionを索引に入れたか。pages と version が違えば、次の検索で入れ直す。
 -- 既存のページはここに行が無いので、最初の検索で索引に入る
 CREATE TABLE page_search_state (
   id INTEGER PRIMARY KEY, -- page_search の rowid
   page_id TEXT NOT NULL UNIQUE REFERENCES pages (id) ON DELETE CASCADE,
-  updated_at INTEGER NOT NULL
+  version INTEGER NOT NULL
 );
 
 -- ページを消すと、外部キーで上の行が消え、続けて索引からも消える

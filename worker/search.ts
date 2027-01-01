@@ -13,7 +13,7 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
   const { results: stale } = await db
     .prepare(
       `SELECT p.id FROM pages p LEFT JOIN page_search_state s ON s.page_id = p.id
-       WHERE p.user_id = ?1 AND s.updated_at IS NOT p.updated_at
+       WHERE p.user_id = ?1 AND s.version IS NOT p.version
        ORDER BY p.updated_at DESC, p.id DESC LIMIT ${MAX_INDEXED_PAGES + 1}`,
     )
     .bind(userId)
@@ -23,8 +23,8 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
   // 文字数の合計が上限を超える手前まで。長いページも、1つだけなら必ず入れる
   const { results: pages } = await db
     .prepare(
-      `SELECT id, title, text, updated_at AS updatedAt FROM (
-         SELECT id, title, substr(text, 1, ${MAX_INDEXED_LENGTH}) AS text, updated_at,
+      `SELECT id, title, text, version FROM (
+         SELECT id, title, substr(text, 1, ${MAX_INDEXED_LENGTH}) AS text, version, updated_at,
            row_number() OVER newest AS n,
            sum(min(length(text), ${MAX_INDEXED_LENGTH})) OVER newest AS total
          FROM pages WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))
@@ -32,19 +32,19 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
        ) WHERE n = 1 OR total <= ${MAX_INDEXED_LENGTH}`,
     )
     .bind(userId, JSON.stringify(stale.slice(0, MAX_INDEXED_PAGES).map((p) => p.id)))
-    .all<{ id: string; title: string; text: string; updatedAt: number }>();
+    .all<{ id: string; title: string; text: string; version: number }>();
 
   // 読んでから書くまでに、ページが変わった分や、並行する検索が先に入れた分は書かない
   const CURRENT = `FROM page_search_state s JOIN pages p ON p.id = s.page_id
-    WHERE p.id = ?1 AND p.updated_at = ?2 AND s.updated_at <> ?2`;
+    WHERE p.id = ?1 AND p.version = ?2 AND s.version <> ?2`;
   await db.batch(
-    pages.flatMap(({ id, title, text, updatedAt }) => {
+    pages.flatMap(({ id, title, text, version }) => {
       const newline = text.indexOf("\n");
       const body = newline < 0 ? "" : text.slice(newline);
       return [
         db
           .prepare(
-            `INSERT INTO page_search_state (page_id, updated_at)
+            `INSERT INTO page_search_state (page_id, version)
              SELECT id, 0 FROM pages WHERE id = ?1 ON CONFLICT DO NOTHING`,
           )
           .bind(id),
@@ -53,13 +53,13 @@ async function updateIndex(db: D1Database, userId: string): Promise<boolean> {
             `INSERT OR REPLACE INTO page_search (rowid, user_id, title, body)
              SELECT s.id, p.user_id, ?3, ?4 ${CURRENT}`,
           )
-          .bind(id, updatedAt, toIndex(title), toIndex(body)),
+          .bind(id, version, toIndex(title), toIndex(body)),
         db
           .prepare(
-            `UPDATE page_search_state SET updated_at = ?2
+            `UPDATE page_search_state SET version = ?2
              WHERE id = (SELECT s.id ${CURRENT})`,
           )
-          .bind(id, updatedAt),
+          .bind(id, version),
       ];
     }),
   );
