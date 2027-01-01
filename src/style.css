@@ -104,6 +104,11 @@ section h2 {
   color: var(--muted);
   white-space: pre-line;
 }
+.card img {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+}
 .empty {
   padding: 48px 0;
   text-align: center;

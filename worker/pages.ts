@@ -1,6 +1,7 @@
 import {
   excerptOf,
   extractLinks,
+  imageOf,
   isLinkable,
   renameLinks,
   titleKey,
@@ -19,7 +20,7 @@ import {
 
 const PAGE_SIZE = 60;
 const MAX_RELATED = 200;
-const CARD = "p.id, p.title, p.excerpt, p.updated_at AS updatedAt";
+export const CARD = "p.id, p.title, p.excerpt, p.image, p.updated_at AS updatedAt";
 const FULL = "id, title, text, version, updated_at AS updatedAt, link_titles AS linkTitles";
 
 type PageRow = Omit<Page, "linksSettled"> & { linkTitles: string };
@@ -29,10 +30,11 @@ const toPage = ({ linkTitles, ...page }: PageRow): Page => ({
   linksSettled: linkTitles === JSON.stringify([page.title]),
 });
 
-const toCard = ({ id, title, excerpt, updatedAt }: PageCard): PageCard => ({
+const toCard = ({ id, title, excerpt, image, updatedAt }: PageCard): PageCard => ({
   id,
   title,
   excerpt,
+  image,
   updatedAt,
 });
 
@@ -183,20 +185,31 @@ export async function savePage(
       ? await db
           .prepare(
             `UPDATE pages SET title = ?1, title_key = ?2, text = ?3, excerpt = ?4,
-               version = ?5, updated_at = ?6
+               version = ?5, updated_at = ?6, image = ?9
              WHERE id = ?7 AND version = ?8`,
           )
-          .bind(title, key, text, excerptOf(text), version, now, id, baseVersion)
+          .bind(title, key, text, excerptOf(text), version, now, id, baseVersion, imageOf(text))
           .run()
       : await db
           .prepare(
             `INSERT INTO pages
                (id, title, title_key, text, excerpt, version, created_at, updated_at, project_id,
-                link_titles)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)
+                link_titles, image)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10)
              ON CONFLICT (id) DO NOTHING`,
           )
-          .bind(id, title, key, text, excerptOf(text), version, now, projectId, linkTitles)
+          .bind(
+            id,
+            title,
+            key,
+            text,
+            excerptOf(text),
+            version,
+            now,
+            projectId,
+            linkTitles,
+            imageOf(text),
+          )
           .run();
     // 読み取りから書き込みまでの間に、別の保存が先に入った
     if (!meta.changes) return conflict(await find());

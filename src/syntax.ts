@@ -287,6 +287,17 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
   return out + text.slice(pos, to);
 }
 
+/** 一覧に出す画像。本文の最初の画像の URL を返す */
+export function imageOf(text: string): string | null {
+  const lines = text.split("\n");
+  for (const [i, info] of classifyLines(lines).entries()) {
+    if (!hasLinks(info)) continue;
+    const image = leavesIn(parseInline(lines[i]!)).find((n) => n.type === "image");
+    if (image) return image.src;
+  }
+  return null;
+}
+
 /** 一覧に出す抜粋。2行目以降から記法を取り除いて、先頭の数行をつなげる */
 export function excerptOf(text: string, maxLines = 5, maxLength = 160): string {
   const lines: string[] = [];
