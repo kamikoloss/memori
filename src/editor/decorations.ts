@@ -1,0 +1,232 @@
+import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
+import { classifyLines, type InlineNode, type LineInfo, parseInline } from "../syntax";
+
+const refresh = StateEffect.define<null>();
+
+const lineInfos = StateField.define<LineInfo[]>({
+  create: (state) => classifyLines(state.doc.iterLines()),
+  update: (value, tr) => (tr.docChanged ? classifyLines(tr.newDoc.iterLines()) : value),
+});
+
+export function lineInfoAt(state: EditorState, lineNumber: number): LineInfo {
+  return state.field(lineInfos)[lineNumber - 1]!;
+}
+
+class ImageWidget extends WidgetType {
+  constructor(readonly src: string) {
+    super();
+  }
+  override eq(other: ImageWidget) {
+    return other.src === this.src;
+  }
+  toDOM(view: EditorView) {
+    const img = document.createElement("img");
+    img.className = "cm-image";
+    img.src = this.src;
+    img.alt = this.src;
+    img.referrerPolicy = "no-referrer";
+    // 読み込み後に行の高さが変わるので測り直す
+    img.onload = img.onerror = () => view.requestMeasure();
+    return img;
+  }
+  override ignoreEvent() {
+    return false;
+  }
+}
+
+const hidden = Decoration.replace({});
+const inlineCode = Decoration.mark({ class: "cm-inline-code" });
+const syntaxMark = Decoration.mark({ class: "cm-syntax" });
+// 隣り合う空白が1つの span にまとめられないよう、偶奇で属性を変える
+const indentMarks = [0, 1].map((n) =>
+  Decoration.mark({ class: "cm-indent", attributes: { "data-n": String(n) } }),
+);
+const bulletMark = Decoration.mark({ class: "cm-indent cm-bullet" });
+
+function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration>[]) {
+  const syntax = (from: number, to: number) => {
+    if (from < to) out.push((raw ? syntaxMark : hidden).range(from, to));
+  };
+  for (const n of nodes) {
+    switch (n.type) {
+      case "deco": {
+        const cls = [
+          n.bold && `cm-bold cm-bold-${Math.min(n.bold, 4)}`,
+          n.italic && "cm-italic",
+          n.strike && "cm-strike",
+          n.underline && "cm-underline",
+        ];
+        syntax(n.from, n.innerFrom);
+        out.push(
+          Decoration.mark({ class: cls.filter(Boolean).join(" ") }).range(n.innerFrom, n.innerTo),
+        );
+        decorateInline(n.children, raw, out);
+        syntax(n.innerTo, n.to);
+        break;
+      }
+      case "link":
+      case "tag": {
+        // 編集中の行ではクリックをカーソル移動に使うので、data 属性を付けない
+        const attributes = raw ? undefined : { "data-page": n.title };
+        const pad = n.type === "link" ? 1 : 0;
+        syntax(n.from, n.from + pad);
+        out.push(
+          Decoration.mark({ class: "cm-page-link", attributes }).range(n.from + pad, n.to - pad),
+        );
+        syntax(n.to - pad, n.to);
+        break;
+      }
+      case "url": {
+        const attributes = raw ? undefined : { "data-href": n.href };
+        syntax(n.from, n.labelFrom);
+        out.push(
+          Decoration.mark({ class: "cm-url-link", attributes }).range(n.labelFrom, n.labelTo),
+        );
+        syntax(n.labelTo, n.to);
+        break;
+      }
+      case "image":
+        if (raw) syntax(n.from, n.to);
+        else out.push(Decoration.replace({ widget: new ImageWidget(n.src) }).range(n.from, n.to));
+        break;
+      case "code":
+        syntax(n.from, n.from + 1);
+        out.push(inlineCode.range(n.from + 1, n.to - 1));
+        syntax(n.to - 1, n.to);
+        break;
+    }
+  }
+}
+
+function buildDecorations(view: EditorView, activeLine: number): DecorationSet {
+  const { state } = view;
+  const out: Range<Decoration>[] = [];
+  let lastLine = 0;
+  for (const { from, to } of view.visibleRanges) {
+    for (let pos = from; pos <= to; ) {
+      const line = state.doc.lineAt(pos);
+      pos = line.to + 1;
+      if (line.number <= lastLine) continue;
+      lastLine = line.number;
+
+      const { kind, indent } = lineInfoAt(state, line.number);
+      const raw = line.number === activeLine;
+      out.push(
+        Decoration.line({
+          class: `cm-l-${kind}${raw ? " cm-l-active" : ""}`,
+          attributes: { style: `--indent:${indent}` },
+        }).range(line.from),
+      );
+      for (let i = 0; i < indent; i++) {
+        const bullet = i === indent - 1 && kind !== "code";
+        const mark = bullet ? bulletMark : indentMarks[i % 2]!;
+        out.push(mark.range(line.from + i, line.from + i + 1));
+      }
+      if (kind === "text" || kind === "quote") {
+        const bodyFrom = line.from + indent;
+        if (kind === "quote" && !raw) out.push(hidden.range(bodyFrom, bodyFrom + 1));
+        decorateInline(parseInline(line.text.slice(indent), bodyFrom), raw, out);
+      }
+    }
+  }
+  return Decoration.set(out, true);
+}
+
+const decorationPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    pointerDown = false;
+    /** 記法をそのまま表示する行。フォーカスがなければ 0 */
+    activeLine = 0;
+    private readonly onPointerUp = () => {
+      if (!this.pointerDown) return;
+      this.pointerDown = false;
+      this.view.dispatch({ effects: refresh.of(null) });
+    };
+
+    constructor(readonly view: EditorView) {
+      this.decorations = buildDecorations(view, 0);
+      const doc = view.dom.ownerDocument;
+      doc.addEventListener("mouseup", this.onPointerUp);
+      doc.addEventListener("dragend", this.onPointerUp);
+    }
+
+    update(u: ViewUpdate) {
+      // 変換中に DOM を組み替えると IME の入力が壊れるため、位置だけ追従させる。
+      // 確定時に compositionend が refresh を送る。
+      if (u.view.composing) {
+        this.decorations = this.decorations.map(u.changes);
+        return;
+      }
+      const refreshed = u.transactions.some((tr) => tr.effects.some((e) => e.is(refresh)));
+      if (!(u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || refreshed)) {
+        return;
+      }
+      // ボタンを押している間に行の表示が切り替わると、文字がずれて意図しない
+      // 範囲選択になる。離すまで切り替えを待つ。
+      if (!this.pointerDown) {
+        const { state } = u;
+        this.activeLine = u.view.hasFocus ? state.doc.lineAt(state.selection.main.head).number : 0;
+      }
+      this.decorations = buildDecorations(u.view, this.activeLine);
+    }
+
+    destroy() {
+      const doc = this.view.dom.ownerDocument;
+      doc.removeEventListener("mouseup", this.onPointerUp);
+      doc.removeEventListener("dragend", this.onPointerUp);
+    }
+  },
+  {
+    decorations: (p) => p.decorations,
+    eventObservers: {
+      mousedown(e) {
+        if (e.button === 0) this.pointerDown = true;
+      },
+      compositionend(_e, view) {
+        // CodeMirror が確定文字列を取り込んだ後に組み直す
+        setTimeout(() => {
+          if (view.dom.isConnected && !view.composing) view.dispatch({ effects: refresh.of(null) });
+        }, 0);
+      },
+    },
+  },
+);
+
+export interface LinkHandlers {
+  openPage: (title: string) => void;
+}
+
+function linkClicks({ openPage }: LinkHandlers): Extension {
+  const find = (e: MouseEvent) =>
+    e.button === 0 && !e.shiftKey && e.target instanceof Element
+      ? e.target.closest<HTMLElement>("[data-page], [data-href]")
+      : null;
+  return EditorView.domEventHandlers({
+    // カーソルが移ると行が編集表示に変わってしまうので、mousedown の時点で止める
+    mousedown: (e) => {
+      if (!find(e)) return false;
+      e.preventDefault();
+      return true;
+    },
+    click: (e) => {
+      const el = find(e);
+      if (!el) return false;
+      if (el.dataset.page) openPage(el.dataset.page);
+      else if (el.dataset.href) window.open(el.dataset.href, "_blank", "noopener,noreferrer");
+      return true;
+    },
+  });
+}
+
+export function notation(handlers: LinkHandlers): Extension {
+  return [lineInfos, decorationPlugin, linkClicks(handlers)];
+}

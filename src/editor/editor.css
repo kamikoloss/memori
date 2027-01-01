@@ -1,0 +1,134 @@
+.editor {
+  --step: 1.5em;
+}
+.editor .cm-editor {
+  outline: none;
+}
+.editor .cm-scroller {
+  font-family: inherit;
+  line-height: 1.8;
+}
+.editor .cm-content {
+  min-height: 60vh;
+  padding: 0;
+  caret-color: var(--accent);
+}
+
+/* インデント: 空白1文字を --step 幅で見せ、折り返しは本文の頭に揃える */
+.editor .cm-line {
+  padding: 0 0 0 calc(var(--indent, 0) * var(--step));
+  text-indent: calc(var(--indent, 0) * var(--step) * -1);
+}
+.cm-indent {
+  display: inline-block;
+  position: relative;
+  width: var(--step);
+  height: 1.8em;
+  vertical-align: top;
+  text-indent: 0;
+  overflow: hidden;
+}
+.cm-bullet::after {
+  content: "";
+  position: absolute;
+  top: 0.7em;
+  right: 0.55em;
+  width: 0.38em;
+  height: 0.38em;
+  border-radius: 50%;
+  background: var(--muted);
+  pointer-events: none;
+}
+
+.editor .cm-l-title {
+  font-size: 1.6em;
+  font-weight: 700;
+  margin-bottom: 0.4em;
+}
+.editor .cm-l-quote {
+  background: var(--surface);
+  box-shadow: inset 3px 0 var(--border);
+  padding-left: calc(var(--indent, 0) * var(--step) + 0.7em);
+}
+.editor .cm-l-code,
+.editor .cm-l-code-start {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.editor .cm-l-code {
+  background: var(--surface);
+}
+.editor .cm-l-code-start {
+  color: var(--muted);
+}
+
+.cm-syntax {
+  color: var(--muted);
+}
+.cm-page-link,
+.cm-url-link {
+  color: var(--accent);
+}
+.cm-url-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+[data-page],
+[data-href] {
+  cursor: pointer;
+}
+[data-page]:hover,
+[data-href]:hover {
+  opacity: 0.7;
+}
+.cm-inline-code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.cm-bold {
+  font-weight: 700;
+}
+.cm-bold-2 {
+  font-size: 1.2em;
+}
+.cm-bold-3 {
+  font-size: 1.4em;
+}
+.cm-bold-4 {
+  font-size: 1.6em;
+}
+.cm-italic {
+  font-style: italic;
+}
+.cm-strike {
+  text-decoration: line-through;
+}
+.cm-underline {
+  text-decoration: underline;
+}
+.cm-image {
+  max-width: 100%;
+  max-height: 300px;
+  vertical-align: top;
+}
+
+.editor .cm-tooltip {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+.editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  font-family: inherit;
+}
+.editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 4px 10px;
+}
+.editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent);
+  color: var(--bg);
+}
