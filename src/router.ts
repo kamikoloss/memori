@@ -71,8 +71,11 @@ export const HELP_PATH = "/?help";
 export const KEYS_PATH = "/?keys";
 export const IMAGES_PATH = "/?images";
 export const MEMO_PATH = "/?memo";
+export const SHARE_KIND = "share";
+/** 共有のメモを書く画面。再読み込みしても同じ種類で開く */
+export const SHARE_MEMO_PATH = `${MEMO_PATH}&kind=${SHARE_KIND}`;
 /** sw.js はこの URL に手を出さないので、期限が切れていれば Access のログイン画面になる */
-export const MEMO_LOGIN_PATH = "/?memo&login";
+export const memoLoginPath = (path: string) => `${path}&login`;
 /** 共有から開いたときは、題名と文章も付いてくる(public/manifest.webmanifest の share_target) */
 export const MEMO_PARAMS = ["memo-title", "memo", "memo-url"];
 export const isMemoPath = (path: string) => {

@@ -474,6 +474,28 @@ header .button {
   gap: 8px;
   margin-top: 12px;
 }
+.memo .kinds {
+  gap: 0;
+  margin: 0 0 12px;
+}
+.kinds button {
+  color: var(--muted);
+}
+.kinds button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.kinds button:last-child {
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+.kinds button[aria-pressed="true"] {
+  background: var(--surface);
+  color: inherit;
+}
+.kinds span {
+  margin-left: 6px;
+  font-size: 11px;
+}
 .memo select {
   min-width: 0;
   max-width: 240px;

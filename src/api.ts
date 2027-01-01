@@ -1,4 +1,4 @@
-import type { Memo } from "./memo";
+import type { Memo, MemoResponse } from "./memo";
 import type {
   PageListResponse,
   PageResponse,
@@ -80,8 +80,11 @@ export const api = {
     request<OtherCard[]>(inProject(project, `/pages/${id}/others`)),
   savePage: (project: string, id: string, body: SaveRequest) =>
     request<SaveResponse>(inProject(project, `/pages/${id}`), json("PUT", body)),
-  addMemo: (project: string, { id, date, time, text }: Memo) =>
-    request<void>(inProject(project, "/memos"), json("POST", { id, date, time, text })),
+  addMemo: (project: string, { id, kind, date, time, text }: Memo) =>
+    request<MemoResponse>(
+      inProject(project, "/memos"),
+      json("POST", { id, kind, date, time, text }),
+    ),
   deletePage: (project: string, id: string) =>
     request<void>(inProject(project, `/pages/${id}`), { method: "DELETE" }),
   uploadImage: (project: string, file: File, signal: AbortSignal) =>

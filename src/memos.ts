@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ApiError, api } from "./api";
-import { type Memo, memoDate, memoTime, sharedText } from "./memo";
-import { isMemoPath, MEMO_PARAMS } from "./router";
+import { type Memo, type MemoKind, memoDate, memoTime, shareText } from "./memo";
+import { MEMO_PARAMS, SHARE_KIND } from "./router";
 
 /**
  * 書いたメモは、まず端末に残してから送る。通信の失敗やログインの期限切れでは消えない。
@@ -13,12 +13,15 @@ export interface Entry extends Memo {
   at: number;
   /** sent は、この画面を開いている間だけ残る */
   state: "waiting" | "sent" | "refused";
+  /** 入ったページ。送れたあとに決まる */
+  title?: string | null;
   /** 送り直しても入らない理由 */
   error?: string;
 }
 
 const PREFIX = "memo:";
-const DRAFT = "memo-draft";
+// 日記は、種類を分ける前の書きかけも引き継ぐ
+const DRAFT: Record<MemoKind, string> = { diary: "memo-draft", share: "memo-draft-share" };
 const PROJECT = "memo-project";
 
 // 1つずつ別のキーにして、2つの画面で同時に書いても上書きし合わないようにする
@@ -59,10 +62,11 @@ export const useMemos = () => useSyncExternalStore(subscribe, () => entries);
 export const useSending = () => useSyncExternalStore(subscribe, () => sending);
 
 /** 端末に残せなければ例外になる。そのときは、書いた内容を画面から消さないこと */
-export function addMemo(project: string, text: string) {
+export function addMemo(project: string, kind: MemoKind, text: string) {
   const now = new Date();
   const entry: Entry = {
     id: crypto.randomUUID(),
+    kind,
     project,
     date: memoDate(now),
     time: memoTime(now),
@@ -90,8 +94,8 @@ export async function flushMemos() {
       const entry = entries.findLast((e) => e.state === "waiting");
       if (!entry) return;
       try {
-        await api.addMemo(entry.project, entry);
-        sent.push({ ...entry, state: "sent" });
+        const { title } = await api.addMemo(entry.project, entry);
+        sent.push({ ...entry, title, state: "sent" });
         localStorage.removeItem(keyOf(entry));
       } catch (e) {
         // プロジェクトが無くなったなど、送り直しても入らないもの。ほかは、次の機会に送り直す
@@ -113,10 +117,10 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-export const readDraft = () => localStorage.getItem(DRAFT) ?? "";
-export function saveDraft(text: string) {
+export const readDraft = (kind: MemoKind) => localStorage.getItem(DRAFT[kind]) ?? "";
+export function saveDraft(kind: MemoKind, text: string) {
   try {
-    localStorage.setItem(DRAFT, text);
+    localStorage.setItem(DRAFT[kind], text);
   } catch {
     // 画面には残っているので、続けて書ける
   }
@@ -125,12 +129,21 @@ export function saveDraft(text: string) {
 export const lastProject = () => localStorage.getItem(PROJECT);
 export const rememberProject = (project: string) => localStorage.setItem(PROJECT, project);
 
-/** 共有された内容を、書きかけの後ろに足す */
-export function takeShared(path: string): string {
-  const draft = readDraft();
-  if (!isMemoPath(path)) return draft;
+export const joinMemos = (...texts: string[]) =>
+  texts
+    .map((text) => text.trimEnd())
+    .filter(Boolean)
+    .join("\n");
+
+/**
+ * 開いた URL に合う種類と、入力欄に入れておく内容。共有された内容は、共有の書きかけの後ろに足す。
+ * 共有かどうかは中身で見分けるので、インストール済みのマニフェストが古くても働く
+ */
+export function openMemo(path: string): { kind: MemoKind; text: string } {
   const params = new URLSearchParams(path.split("?")[1]);
-  const shared = sharedText(MEMO_PARAMS.map((name) => params.get(name)));
-  if (!shared) return draft;
-  return draft.trim() ? `${draft.trimEnd()}\n${shared}` : shared;
+  const [title = null, text = null, url = null] = MEMO_PARAMS.map((name) => params.get(name));
+  const shared = shareText(title, text, url);
+  if (shared) return { kind: "share", text: joinMemos(readDraft("share"), shared) };
+  const kind = params.get("kind") === SHARE_KIND ? "share" : "diary";
+  return { kind, text: readDraft(kind) };
 }

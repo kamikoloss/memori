@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { formatMemo, memoDate, memoTime, sharedText } from "./memo";
-import { classifyLines } from "./syntax";
+import { formatMemo, memoDate, memoTime, sharedPage, shareText } from "./memo";
+import { classifyLines, isLinkable } from "./syntax";
 
 const memo = (text: string) => formatMemo({ time: "06:40", text });
 
@@ -27,10 +27,41 @@ it("行の先頭で働く記法は、次の行から始める", () => {
   ]);
 });
 
-it("共有された題名と URL をまとめ、同じ内容は重ねない", () => {
-  expect(sharedText([null, "https://example.com/", null])).toBe("https://example.com/");
-  expect(sharedText(["記事", "https://example.com/", ""])).toBe("記事\nhttps://example.com/");
-  expect(sharedText(["記事", "記事 https://example.com/", "https://example.com/"])).toBe(
-    "記事 https://example.com/",
-  );
+it("共有された題名を1行目にして、同じ内容は重ねない", () => {
+  const url = "https://example.com/";
+  expect(shareText(null, url, null)).toBe(url);
+  expect(shareText("記事", url, "")).toBe(`記事\n${url}`);
+  expect(shareText("記事", `記事 ${url}`, url)).toBe(`記事\n${url}`);
+  expect(shareText("記事", "記事", null)).toBe("記事");
+  expect(shareText("記事", "記事の感想", url)).toBe(`記事\n記事の感想\n${url}`);
+  expect(shareText(url, url, null)).toBe(url);
+  expect(shareText("", " ", null)).toBe("");
+});
+
+it("共有された題名は、記法として働かず、リンクできる名前にする", () => {
+  expect(shareText("[重要] お知らせ", "[本文]", null)).toBe("［重要］ お知らせ\n[本文]");
+  expect(shareText("/r/a", null, null)).toBe("r/a");
+  expect(shareText("- 項目", null, null)).toBe("項目");
+});
+
+it("1行目をタイトルにし、タイトルに使えない部分は本文に残す", () => {
+  expect(sharedPage("記事\n\n 本文\n")).toEqual({ title: "記事", body: "\n 本文" });
+  expect(sharedPage("記事 https://a.jp/b\n感想")).toEqual({
+    title: "記事",
+    body: "https://a.jp/b\n感想",
+  });
+  expect(sharedPage("見て https://a.jp/b すごい")).toEqual({
+    title: "見て すごい",
+    body: "見て https://a.jp/b すごい",
+  });
+  for (const [url, title] of [
+    ["https://www.example.com/", "example.com"],
+    ["https://example.com/%E8%A8%98%E4%BA%8B/?a=1#b", "example.com/記事/?a=1"],
+    ["https://example.com/%E8[1]", "example.com/%E8［1］"],
+  ] as const) {
+    expect(sharedPage(url)).toEqual({ title, body: url });
+    expect(isLinkable(title)).toBe(true);
+  }
+  const long = "あ".repeat(300);
+  expect(sharedPage(long)).toEqual({ title: `${"あ".repeat(150)}…`, body: long });
 });
