@@ -18,7 +18,7 @@ import {
   KEYS_PATH,
   IMAGES_PATH,
   isMemoPath,
-  MEMO_LOGIN_PATH,
+  memoLoginPath,
   pagePath,
   parsePath,
   projectPath,
@@ -69,12 +69,13 @@ function GearIcon() {
 }
 
 /** 書きかけの内容を消さないよう、画面はそのままで、別のタブでログインし直してもらう */
-function ExpiredNotice({ memo }: { memo: boolean }) {
-  return memo ? (
+/** memoPath は、メモの入力画面を開いているときだけ渡す */
+function ExpiredNotice({ memoPath }: { memoPath: string | null }) {
+  return memoPath ? (
     // メモは端末に残るので、同じ画面でログインしてよい
     <div className="expired" role="alert">
       <span>ログインの期限が切れました。メモは消えません。</span>
-      <a href={MEMO_LOGIN_PATH} className="button">
+      <a href={memoLoginPath(memoPath)} className="button">
         ログインし直す
       </a>
     </div>
@@ -161,7 +162,7 @@ export function App() {
           </Link>
         )}
       </header>
-      {expired && <ExpiredNotice memo={memo} />}
+      {expired && <ExpiredNotice memoPath={memo ? path : null} />}
       {memo && <MemoView key={visit} path={path} projects={projects} />}
       {failed && !memo && (
         <p className="empty">

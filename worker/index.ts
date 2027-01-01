@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
-import type { Memo } from "../src/memo.ts";
+import type { Memo, MemoResponse } from "../src/memo.ts";
 import { normalizeProjectName, projectNameError } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
 import {
@@ -68,12 +68,13 @@ function parseProjectName(body: unknown): string {
 }
 
 function parseMemo(body: unknown): Memo {
-  const { id, date, time, text } = (body ?? {}) as Record<string, unknown>;
+  const { id, kind = "diary", date, time, text } = (body ?? {}) as Record<string, unknown>;
   if (typeof id !== "string" || !UUID_RE.test(id)) throw badRequest("メモの ID が不正です");
+  if (kind !== "diary" && kind !== "share") throw badRequest("メモの種類が不正です");
   if (typeof date !== "string" || !/^\d{4}-\d\d-\d\d$/.test(date)) throw badRequest("日付が不正です");
   if (typeof time !== "string" || !/^\d\d:\d\d$/.test(time)) throw badRequest("時刻が不正です");
   if (typeof text !== "string" || !text.trim()) throw badRequest("メモが空です");
-  return { id, date, time, text };
+  return { id, kind, date, time, text };
 }
 
 const nameTaken = () => new HTTPException(409, { message: "この名前はすでに使われています" });
@@ -158,11 +159,11 @@ project.post("/memos", async (c) => {
   const memo = parseMemo(await c.req.json().catch(() => null));
   const result = await addMemo(c.env.DB, c.get("projectId"), memo);
   if (!result.ok) {
-    if (result.reason === "toolong") throw badRequest("このページには、もう書き足せません");
+    if (result.reason === "toolong") throw badRequest("長すぎて、ページに入りません");
     throw new HTTPException(503, { message: "混み合っています" });
   }
   if (result.pageId) await refreshRooms(c.env.DB, [result.pageId]);
-  return c.body(null, 204);
+  return c.json<MemoResponse>({ title: result.title });
 });
 project.delete("/pages/:id", async (c) => {
   const id = pageId(c.req.param("id"));

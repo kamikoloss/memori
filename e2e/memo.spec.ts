@@ -12,6 +12,9 @@ const write = async (page: Page, text: string) => {
   await box(page).fill(text);
   await page.getByRole("button", { name: "追記する" }).click();
 };
+const make = (page: Page) => page.getByRole("button", { name: "ページを作る" }).click();
+const kind = (page: Page, name: string) =>
+  page.getByRole("group", { name: "メモの種類" }).getByRole("button", { name });
 const share = (params: Record<string, string>) => `/?${new URLSearchParams(params)}`;
 
 test("メモを、日付のページの末尾に時刻を付けて足していく", async ({ page }) => {
@@ -31,17 +34,77 @@ test("メモを、日付のページの末尾に時刻を付けて足してい�
   await expect(line(page, 1)).toHaveText("06:40 1つ目");
 });
 
-test("共有された文章と URL を、書きかけの後ろに入れる", async ({ page }) => {
+test("共有された内容から、1件ずつ新しいページを作り、日記の書きかけとは混ぜない", async ({ page }) => {
+  await createPage(page.request, "記事\n前からある");
   await page.goto("/?memo");
-  await box(page).fill("書きかけ");
-  await page.goto(share({ "memo-title": "記事", memo: "https://youtu.be/dQw4w9WgXcQ" }));
-  await expect(box(page)).toHaveValue("書きかけ\n記事\nhttps://youtu.be/dQw4w9WgXcQ");
-  await expect(page).toHaveURL("/?memo");
+  await box(page).fill("日記の書きかけ");
+  const shared = share({ "memo-title": "記事", memo: "https://youtu.be/dQw4w9WgXcQ" });
+  await page.goto(shared);
+  await expect(box(page)).toHaveValue("記事\nhttps://youtu.be/dQw4w9WgXcQ");
+  await expect(page).toHaveURL("/?memo&kind=share");
   await page.reload();
-  await expect(box(page)).toHaveValue("書きかけ\n記事\nhttps://youtu.be/dQw4w9WgXcQ");
-  await page.getByRole("button", { name: "追記する" }).click();
-  await page.getByRole("list", { name: "書いたメモ" }).getByRole("link").click();
+  await expect(box(page)).toHaveValue("記事\nhttps://youtu.be/dQw4w9WgXcQ");
+  await expect(page.getByText("「記事」という新しいページを作ります")).toBeVisible();
+  await make(page);
+  const added = page.getByRole("list", { name: "書いたメモ" }).getByRole("link");
+  await expect(added).toHaveText(/ \/ 記事 \(2\)$/);
+  expect(await fetchText(page, "記事")).toBe("記事\n前からある");
+  expect(await fetchText(page, "記事 (2)")).toBe("記事 (2)\nhttps://youtu.be/dQw4w9WgXcQ");
+  expect(await fetchText(page, DATE)).toBeUndefined();
+  await added.click();
   await expect(page.locator(".cm-video")).toHaveCount(1);
+  await page.goto("/?memo");
+  await expect(box(page)).toHaveValue("日記の書きかけ");
+});
+
+test("種類を切り替えると書いた内容を持っていき、移った先の書きかけには混ぜない", async ({ page }) => {
+  await page.goto(share({ memo: "共有の文章" }));
+  await expect(box(page)).toHaveValue("共有の文章");
+  await kind(page, "日記").click();
+  await expect(box(page)).toHaveValue("共有の文章");
+  await expect(page).toHaveURL("/?memo");
+  await page.goto(share({ memo: "2つ目" }));
+  await expect(box(page)).toHaveValue("2つ目");
+  await expect(kind(page, "日記")).toContainText("書きかけあり");
+  await kind(page, "日記").click();
+  await expect(box(page)).toHaveValue("共有の文章");
+  await write(page, "共有の文章");
+  await expect.poll(() => fetchText(page, DATE)).toBe(`${DATE}\n06:40 共有の文章`);
+  await kind(page, "共有").click();
+  await expect(box(page)).toHaveValue("2つ目");
+});
+
+test("種類を分ける前に端末に残ったメモと書きかけは、日記として扱う", async ({ page }) => {
+  await page.goto("/");
+  const project = decodeURIComponent(projectPath().slice(1));
+  const old = { id: randomUUID(), project, date: "2027-01-01", time: "23:50", text: "前の\n[a]", at: 1, state: "waiting" };
+  await page.evaluate((entry) => {
+    localStorage.setItem(`memo:${entry.id}`, JSON.stringify(entry));
+    localStorage.setItem("memo-draft", "前の書きかけ");
+  }, old);
+  await page.goto("/?memo");
+  await expect(box(page)).toHaveValue("前の書きかけ");
+  await expect
+    .poll(() => fetchText(page, "2027-01-01"))
+    .toBe("2027-01-01\n23:50 前の\n [a]");
+});
+
+test("同じ共有が何度届いても1ページだけで、同時に届いた同じ題名はそれぞれ残る", async ({ page }) => {
+  const send = (id: string, text = "題\n本文") =>
+    page.request.post(api("/memos"), {
+      data: { id, kind: "share", date: DATE, time: "06:40", text },
+    });
+  const id = randomUUID();
+  const results = await Promise.all([send(id), send(id), send(randomUUID()), send(randomUUID())]);
+  expect(results.map((res) => res.status())).toEqual(Array(4).fill(200));
+  const again = await (await send(id)).json();
+  expect((await fetchText(page, again.title))!.split("\n")).toEqual([again.title, "本文"]);
+  const { pages } = await (await page.request.get(api("/pages"))).json();
+  expect(pages.map((p: { title: string }) => p.title).sort()).toEqual(["題", "題 (2)", "題 (3)"]);
+  // 消したあとに送り直されても、作り直さない
+  await page.request.delete(api(`/pages/${id}`), { headers: { Origin: "http://localhost:4173" } });
+  expect(await (await send(id)).json()).toEqual({ title: null });
+  expect(await fetchText(page, again.title)).toBeUndefined();
 });
 
 test("日付のページを開いて入力していても、両方残る", async ({ page, context }) => {
@@ -69,12 +132,12 @@ test("同じメモが何度届いても1つだけ入り、同時に届いた別�
     memo(randomUUID(), "別1"),
     memo(randomUUID(), "別2"),
   ]);
-  expect(results.map((res) => res.status())).toEqual(Array(5).fill(204));
-  expect((await memo(id, "同じ")).status()).toBe(204);
+  expect(results.map((res) => res.status())).toEqual(Array(5).fill(200));
+  expect((await memo(id, "同じ")).status()).toBe(200);
   const lines = (await fetchText(page, DATE))!.split("\n");
   expect(lines[0]).toBe(DATE);
   expect(lines.slice(1).sort()).toEqual(["06:40 別1", "06:40 別2", "06:40 同じ"].sort());
-  for (const bad of [{ date: "今日" }, { time: "6:40" }, { text: " " }, { id: "x" }]) {
+  for (const bad of [{ date: "今日" }, { time: "6:40" }, { text: " " }, { id: "x" }, { kind: "x" }]) {
     const data = { id: randomUUID(), date: DATE, time: "06:40", text: "a", ...bad };
     expect((await page.request.post(api("/memos"), { data })).status()).toBe(400);
   }
@@ -137,12 +200,16 @@ test.describe("Service Worker", () => {
     await context.setOffline(true);
     await page.goto(share({ memo: "圏外".repeat(5000) }));
     await expect(box(page)).toHaveValue("圏外".repeat(5000));
+    await box(page).fill("圏外の共有");
+    await make(page);
+    await kind(page, "日記").click();
     await write(page, "圏外のメモ");
-    await expect(page.getByText("まだ送れていません")).toBeVisible();
+    await expect(page.getByText("まだ送れていません")).toHaveCount(2);
     await page.goto("/?memo");
     await expect(page.getByText("圏外のメモ")).toBeVisible();
     await context.setOffline(false);
     await expect.poll(() => fetchText(page, DATE)).toBe(`${DATE}\n06:40 最初\n06:40 圏外のメモ`);
+    await expect.poll(() => fetchText(page, "圏外の共有")).toBe("圏外の共有");
   });
 
   test("つながるときは、残してある古い画面を使わない", async ({ page }) => {
