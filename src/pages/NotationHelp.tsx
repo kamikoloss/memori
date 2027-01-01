@@ -84,7 +84,7 @@ export function NotationHelp() {
   }, []);
 
   return (
-    <main className="wide help">
+    <main className="help">
       <h1>記法のヘルプ</h1>
       <p>
         1行目がページのタイトルになります。カーソルのある行だけ、記法がそのまま見えます。

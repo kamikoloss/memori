@@ -79,7 +79,7 @@ export function KeysHelp() {
   }, []);
 
   return (
-    <main className="wide help">
+    <main className="help">
       <h1>操作のヘルプ</h1>
       <p>
         行の操作は、何行か選んでいれば、まとめて働きます。<Link href={HELP_PATH}>記法のヘルプ</Link>
