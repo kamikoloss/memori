@@ -1,0 +1,39 @@
+import { expect } from "@playwright/test";
+import { createPage, line, pagePath, test } from "./helpers";
+
+test("記法のヘルプの見え方が、エディターでの表示と合っている", async ({ page }) => {
+  await page.goto("/");
+  const rows = page.getByRole("region", { name: "記法" }).locator("tr:has(td)");
+  await expect(rows.first()).toBeVisible();
+  const examples = await rows.evaluateAll((trs) =>
+    trs.map((tr) => ({
+      source: tr.querySelector("code")!.textContent!,
+      result: tr.querySelector(".editor")!.textContent!,
+      classes: [...tr.querySelectorAll(".editor [class]")].map((el) => el.className),
+    })),
+  );
+  expect(examples.length).toBeGreaterThan(10);
+
+  // 画像は読み込めないので、画像として扱われることだけ確かめる
+  const image = examples.find(({ source }) => source.includes(".png"))!;
+  await createPage(page.request, `ヘルプの画像\n${image.source}`);
+  await page.goto(pagePath("ヘルプの画像"));
+  await expect(line(page, 1).locator(".cm-image")).toHaveCount(1);
+
+  const others = examples.filter((e) => e !== image);
+  await createPage(page.request, `ヘルプの例\n${others.map((e) => e.source).join("\n")}`);
+  await page.goto(pagePath("ヘルプの例"));
+  let n = 1;
+  for (const { source, result, classes } of others) {
+    const lines = source.split("\n").map(() => line(page, n++));
+    const texts = await Promise.all(lines.map((l) => l.textContent()));
+    expect(texts.join("").replace(/\s/g, ""), source).toBe(result.replace(/\s/g, ""));
+    for (const name of new Set(classes.flatMap((c) => c.split(" ")))) {
+      const own = page.locator(`.cm-content .${name}`);
+      const found = await Promise.all(
+        lines.map(async (l) => (await l.and(own).count()) + (await l.locator(`.${name}`).count())),
+      );
+      expect(Math.max(...found), `${source} の ${name}`).toBeGreaterThan(0);
+    }
+  }
+});
