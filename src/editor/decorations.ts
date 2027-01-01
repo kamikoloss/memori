@@ -8,6 +8,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { classifyLines, type InlineNode, type LineInfo, parseInline } from "../syntax";
+import { imageSize, rememberSize } from "./imageSize";
 
 const refresh = StateEffect.define<null>();
 
@@ -35,8 +36,24 @@ class ImageWidget extends WidgetType {
     // クリックしたら、URL のリンクと同じように画像そのものを開く
     img.dataset.href = this.src;
     img.referrerPolicy = "no-referrer";
-    // 読み込み後に行の高さが変わるので測り直す
-    img.onload = img.onerror = () => view.requestMeasure();
+    const size = imageSize(this.src);
+    if (size) {
+      img.classList.add("cm-image-sized");
+      img.style.setProperty("--width", String(size.width));
+      img.style.setProperty("--height", String(size.height));
+    } else {
+      img.classList.add("cm-image-loading");
+    }
+    // 行の高さが変わることがあるので測り直す
+    img.onload = () => {
+      rememberSize(this.src, img);
+      img.classList.remove("cm-image-loading");
+      view.requestMeasure();
+    };
+    img.onerror = () => {
+      img.classList.remove("cm-image-loading", "cm-image-sized");
+      view.requestMeasure();
+    };
     return img;
   }
   override ignoreEvent() {
@@ -60,7 +77,13 @@ const wideMarks = {
   bullet: Decoration.mark({ class: "cm-indent cm-indent-wide cm-bullet" }),
 };
 
-function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration>[]) {
+/** head はカーソルの位置。フォーカスがなければ -1 */
+function decorateInline(
+  nodes: InlineNode[],
+  raw: boolean,
+  head: number,
+  out: Range<Decoration>[],
+) {
   const syntax = (from: number, to: number) => {
     if (from < to) out.push((raw ? syntaxMark : hidden).range(from, to));
   };
@@ -77,7 +100,7 @@ function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration
         out.push(
           Decoration.mark({ class: cls.filter(Boolean).join(" ") }).range(n.innerFrom, n.innerTo),
         );
-        decorateInline(n.children, raw, out);
+        decorateInline(n.children, raw, head, out);
         syntax(n.innerTo, n.to);
         break;
       }
@@ -101,7 +124,9 @@ function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration
         break;
       }
       case "image":
-        if (raw) syntax(n.from, n.to);
+        // URL の文字に変わると行の高さが大きく変わるので、カーソルのある行でも画像のまま見せる。
+        // 記法を手で打っている途中だけは、そのまま見せる
+        if (n.from < head && head < n.to) syntax(n.from, n.to);
         else out.push(Decoration.replace({ widget: new ImageWidget(n.src) }).range(n.from, n.to));
         break;
       case "code":
@@ -113,8 +138,10 @@ function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration
   }
 }
 
-function buildDecorations(view: EditorView, activeLine: number): DecorationSet {
+function buildDecorations(view: EditorView, head: number): DecorationSet {
   const { state } = view;
+  // 記法をそのまま表示する行
+  const activeLine = head < 0 ? 0 : state.doc.lineAt(head).number;
   const out: Range<Decoration>[] = [];
   let lastLine = 0;
   for (const { from, to } of view.visibleRanges) {
@@ -141,7 +168,7 @@ function buildDecorations(view: EditorView, activeLine: number): DecorationSet {
       if (kind === "text" || kind === "quote") {
         const bodyFrom = line.from + indent;
         if (kind === "quote" && !raw) out.push(hidden.range(bodyFrom, bodyFrom + 1));
-        decorateInline(parseInline(line.text.slice(indent), bodyFrom), raw, out);
+        decorateInline(parseInline(line.text.slice(indent), bodyFrom), raw, head, out);
       }
     }
   }
@@ -152,8 +179,8 @@ const decorationPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     pointerDown = false;
-    /** 記法をそのまま表示する行。フォーカスがなければ 0 */
-    activeLine = 0;
+    /** 表示の切り替えに使うカーソルの位置。フォーカスがなければ -1 */
+    head = -1;
     private readonly onPointerUp = () => {
       if (!this.pointerDown) return;
       this.pointerDown = false;
@@ -161,7 +188,7 @@ const decorationPlugin = ViewPlugin.fromClass(
     };
 
     constructor(readonly view: EditorView) {
-      this.decorations = buildDecorations(view, 0);
+      this.decorations = buildDecorations(view, -1);
       const doc = view.dom.ownerDocument;
       doc.addEventListener("mouseup", this.onPointerUp);
       doc.addEventListener("dragend", this.onPointerUp);
@@ -170,6 +197,7 @@ const decorationPlugin = ViewPlugin.fromClass(
     update(u: ViewUpdate) {
       // 変換中に DOM を組み替えると IME の入力が壊れるため、位置だけ追従させる。
       // 確定時に compositionend が refresh を送る。
+      if (this.head >= 0) this.head = u.changes.mapPos(this.head);
       if (u.view.composing) {
         this.decorations = this.decorations.map(u.changes);
         return;
@@ -181,10 +209,9 @@ const decorationPlugin = ViewPlugin.fromClass(
       // ボタンを押している間に行の表示が切り替わると、文字がずれて意図しない
       // 範囲選択になる。離すまで切り替えを待つ。
       if (!this.pointerDown) {
-        const { state } = u;
-        this.activeLine = u.view.hasFocus ? state.doc.lineAt(state.selection.main.head).number : 0;
+        this.head = u.view.hasFocus ? u.state.selection.main.head : -1;
       }
-      this.decorations = buildDecorations(u.view, this.activeLine);
+      this.decorations = buildDecorations(u.view, this.head);
     }
 
     destroy() {
@@ -195,6 +222,14 @@ const decorationPlugin = ViewPlugin.fromClass(
   },
   {
     decorations: (p) => p.decorations,
+    // 画像は1文字のように扱う。カーソルは飛び越え、Backspace でまとめて消える
+    provide: (plugin) =>
+      EditorView.atomicRanges.of(
+        (view) =>
+          view.plugin(plugin)?.decorations.update({
+            filter: (_from, _to, value) => value.spec.widget instanceof ImageWidget,
+          }) ?? Decoration.none,
+      ),
     eventObservers: {
       mousedown(e) {
         if (e.button === 0) this.pointerDown = true;
