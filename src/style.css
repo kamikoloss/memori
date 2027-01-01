@@ -170,6 +170,12 @@ input {
   color: inherit;
   font: inherit;
 }
+.search {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: 20px;
+}
 button.primary {
   border-color: var(--accent);
   background: var(--accent);

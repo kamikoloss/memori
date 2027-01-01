@@ -9,6 +9,7 @@ import type {
   PageResponse,
   SaveRequest,
   SaveResponse,
+  SearchResponse,
   User,
 } from "./types";
 
@@ -50,6 +51,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const api = {
   listPages: (cursor?: string | null) =>
     request<PageListResponse>(`/pages${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  search: (query: string) => request<SearchResponse>(`/search?q=${encodeURIComponent(query)}`),
   listTitles: () => request<string[]>("/titles"),
   getPage: (title: string) => request<PageResponse>(`/page?title=${encodeURIComponent(title)}`),
   savePage: (id: string, body: SaveRequest) =>

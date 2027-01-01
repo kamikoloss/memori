@@ -15,6 +15,7 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 | エディター | CodeMirror 6 | カーソルのある行だけ記法を見せる編集画面 |
 | API | Cloudflare Workers + Hono | `/api/*`。静的ファイルも同じ Worker から配信する |
 | DB | Cloudflare D1(SQLite) | ページ本文とリンク。ORM は使わず SQL を直接書く |
+| 全文検索 | D1 の FTS5 | 日本語は2文字ずつに分けて索引に入れる |
 | ログイン | パスキー(SimpleWebAuthn) | パスワードを持たない。セッションは D1 に保存 |
 | テスト | Vitest / Playwright | 単体テスト / 実際の Worker と D1 を動かすブラウザテスト |
 | 開発・デプロイ | cf CLI + Workers Builds | `main` への push で自動デプロイ |
@@ -25,7 +26,6 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 |---|---|
 | 同時編集 | Durable Objects + Yjs |
 | 画像 | R2 |
-| 全文検索 | D1 の FTS5(日本語は2文字ずつに分割) |
 
 ## 動かす
 
@@ -52,6 +52,7 @@ Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare
 ## 構成
 
 - `src/syntax.ts` 記法パーサー。UI に依存せず、Worker でも使う
+- `src/search.ts` 全文検索のための文字列の分割と、検索式の組み立て
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
 - `src/pages/` 一覧とページの画面
@@ -59,7 +60,17 @@ Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare
 - `worker/` API
   - `auth.ts` 登録、ログイン、セッション
   - `pages.ts` ページの読み書き。必ずログイン中の人のものに絞る
+  - `search.ts` 全文検索。索引の更新もここで行う
 - `migrations/` D1 のテーブル定義
+
+## 全文検索
+
+- 一覧の検索欄から、自分のページのタイトルと本文を探す。空白で区切った言葉をすべて含むページが出る
+- 大文字小文字と全角半角は区別しない。記号は書いてあるとおりに探すので、`全文[検索]` は「全文検索」では見つからない
+- 索引は保存のたびには書かず、前回の検索より後に変わったページだけを検索の直前に書く。D1 の書き込み行数と CPU 時間を抑えるため。以前からあるページも、最初の検索で索引に入る
+- 1ページのうち、索引に入るのは先頭の10万文字まで
+- 索引の作り方(`src/search.ts` の `toIndex`)を変えたら、`page_search_state` を空にするマイグレーションを足して作り直す
+- FTS5 の仮想テーブルがあると、D1 の通常のエクスポートは使えない。SQLite 用の形式(`wrangler d1 export --compatibility sqlite3_cli_only`)なら書き出せるが、D1 には戻せない
 
 ## 予定
 
@@ -68,5 +79,6 @@ Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare
 - [x] ユーザー登録
 - [ ] 同時編集
 - [ ] タイトル変更時に、リンク元も書き換える
-- [ ] 画像、検索
+- [x] 全文検索
+- [ ] 画像
 - [ ] Scrapbox の JSON インポート、公開ページ

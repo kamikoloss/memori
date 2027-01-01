@@ -5,9 +5,11 @@ import { titleOf } from "../src/syntax.ts";
 import type { SaveRequest } from "../src/types.ts";
 import { type AppEnv, auth, requireUser } from "./auth.ts";
 import { deletePage, getPageByTitle, listPages, listTitles, savePage } from "./pages.ts";
+import { searchPages } from "./search.ts";
 
 const MAX_TEXT_LENGTH = 500_000;
 const MAX_TITLE_LENGTH = 200;
+const MAX_QUERY_LENGTH = 100;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -44,6 +46,12 @@ app.use(requireUser);
 app.get("/pages", async (c) =>
   c.json(await listPages(c.env.DB, c.get("user").id, c.req.query("cursor"))),
 );
+app.get("/search", async (c) => {
+  const query = c.req.query("q")?.trim();
+  if (!query) throw badRequest("q が必要です");
+  if (query.length > MAX_QUERY_LENGTH) throw badRequest("検索する言葉が長すぎます");
+  return c.json(await searchPages(c.env.DB, c.get("user").id, query));
+});
 app.get("/titles", async (c) => c.json(await listTitles(c.env.DB, c.get("user").id)));
 app.get("/page", async (c) => {
   const title = c.req.query("title")?.trim();
