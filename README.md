@@ -67,6 +67,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/PageBox.tsx` ヘッダーの入力欄。検索と、新しいページのタイトルの入力を兼ねる
 - `src/pages/` 一覧とページの画面
   - `NotationHelp.tsx` 記法のヘルプ(`/?help`)。プロジェクトの一覧のボタンから開く。記法を変えたらここも直す
+  - `KeysHelp.tsx` 操作のヘルプ(`/?keys`)。ショートカットを変えたらここも直す
   - `session.ts` 開いているページを、ほかの画面と同じ内容に保つ。つながっていない間の編集も、ここで持っておく
   - `ImageList.tsx` 画像の管理(`/?images`)。プロジェクトの一覧のボタンから開く
 - `worker/` API

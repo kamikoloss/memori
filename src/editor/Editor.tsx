@@ -6,7 +6,7 @@ import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import type { Text } from "yjs";
 import type { PageSession } from "../pages/session";
 import { diffText } from "../ytext";
-import { notationKeymap } from "./commands";
+import { keepFocusAfterAlt, notationKeymap } from "./commands";
 import { linkInput } from "./completion";
 import { notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
@@ -77,6 +77,7 @@ export function Editor({
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
           linkShortcut(),
+          keepFocusAfterAlt(),
           images(latestImageHandlers.current),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),

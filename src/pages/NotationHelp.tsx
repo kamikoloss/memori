@@ -1,4 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect } from "react";
+import { Link } from "../Link";
+import { KEYS_PATH } from "../router";
 import "../editor/editor.css";
 
 const bullet = (indent: number, text: string) => (
@@ -13,26 +15,21 @@ const pageLink = (title: string) => <span className="cm-page-link">{title}</span
 const urlLink = (label: string) => <span className="cm-url-link">{label}</span>;
 
 /** 書き方と、エディターでの見え方。見え方には、エディターと同じ CSS クラスを使う */
-const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: ReactNode][] }[] = [
+const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: string][] }[] = [
   {
     name: "リンク",
     rows: [
       [
         "[ページ名]",
         pageLink("ページ名"),
-        <>
-          [ を打つと候補が出ます。まだ無いページでも構いません
-          <br />
-          Ctrl+K(Mac は ⌘K)、スマホではキーボードの上の [ ] ボタンで、選んだ文字をリンクにします。選んでいなければ [ ]
-          を入れ、もう一度押すと ] の後ろへ抜けます
-        </>,
+        "[ を打つと候補が出ます。まだ無いページでも構いません",
       ],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
       [
         "[https://example.com/a.png]",
         "画像を表示",
-        "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像は、ページに貼り付けるか、ドラッグするか、「画像を追加」で選びます",
+        "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像を追加すると、自動で書き込まれます",
       ],
     ],
   },
@@ -89,7 +86,10 @@ export function NotationHelp() {
   return (
     <main className="wide help">
       <h1>記法のヘルプ</h1>
-      <p>1行目がページのタイトルになります。カーソルのある行だけ、記法がそのまま見えます。</p>
+      <p>
+        1行目がページのタイトルになります。カーソルのある行だけ、記法がそのまま見えます。
+        <Link href={KEYS_PATH}>操作のヘルプ</Link>
+      </p>
       <table>
         <thead>
           <tr>

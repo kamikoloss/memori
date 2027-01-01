@@ -1,0 +1,123 @@
+import { useEffect } from "react";
+import { Link } from "../Link";
+import { HELP_PATH } from "../router";
+
+/** mac を省くと、どちらも同じ操作 */
+interface Row {
+  action: string;
+  keys: string[];
+  mac?: string[];
+  note?: string;
+}
+
+const GROUPS: { name: string; rows: Row[] }[] = [
+  {
+    name: "行",
+    rows: [
+      {
+        action: "上下の行と入れ替える",
+        keys: ["Ctrl+↑↓"],
+        mac: ["⌥↑↓"],
+        note: "1行目に動かした行は、ページのタイトルになります",
+      },
+      { action: "字下げを深くする、浅くする", keys: ["Tab", "Shift+Tab"], mac: ["Tab", "⇧Tab"] },
+      { action: "箇条書きを終わる", keys: ["空の項目で Enter"] },
+      { action: "次の行を足す", keys: ["Ctrl+Enter"], mac: ["⌘Enter"], note: "行の途中からでも使えます" },
+      { action: "行を消す", keys: ["Ctrl+Shift+K"], mac: ["⇧⌘K"] },
+    ],
+  },
+  {
+    name: "リンク",
+    rows: [
+      {
+        action: "選んだ文字をリンクにする",
+        keys: ["Ctrl+K"],
+        mac: ["⌘K"],
+        note: "選んでいなければ [ ] を入れ、もう一度押すと ] の後ろへ抜けます。スマホでは、キーボードの上の [ ] ボタンを使います",
+      },
+      { action: "候補から選ぶ", keys: ["[ を打って ↑↓、Enter"] },
+      { action: "開く", keys: ["クリック"], note: "カーソルのある行では開きません" },
+      { action: "ページを新しいタブで開く", keys: ["Ctrl+クリック"], mac: ["⌘クリック"] },
+    ],
+  },
+  {
+    name: "画像",
+    rows: [
+      {
+        action: "追加する",
+        keys: ["貼り付け", "ドラッグ"],
+        note: "ページの下の「画像を追加」からも選べます",
+      },
+    ],
+  },
+  {
+    name: "編集と移動",
+    rows: [
+      {
+        action: "元に戻す",
+        keys: ["Ctrl+Z"],
+        mac: ["⌘Z"],
+        note: "戻るのは、この画面での編集だけです",
+      },
+      { action: "やり直す", keys: ["Ctrl+Y", "Ctrl+Shift+Z"], mac: ["⇧⌘Z"] },
+      { action: "単語ごとに動く", keys: ["Ctrl+←→"], mac: ["⌥←→"] },
+      { action: "ページの先頭、末尾に動く", keys: ["Ctrl+Home", "Ctrl+End"], mac: ["⌘↑↓"] },
+    ],
+  },
+];
+
+const Keys = ({ keys }: { keys: string[] }) =>
+  keys.map((key) => (
+    <div key={key}>
+      <kbd>{key}</kbd>
+    </div>
+  ));
+
+export function KeysHelp() {
+  useEffect(() => {
+    document.title = "操作のヘルプ - memori";
+  }, []);
+
+  return (
+    <main className="wide help">
+      <h1>操作のヘルプ</h1>
+      <p>
+        行の操作は、何行か選んでいれば、まとめて働きます。<Link href={HELP_PATH}>記法のヘルプ</Link>
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">操作</th>
+            <th scope="col">Windows など</th>
+            <th scope="col">Mac</th>
+          </tr>
+        </thead>
+        {GROUPS.map(({ name, rows }) => (
+          <tbody key={name}>
+            <tr>
+              <th scope="rowgroup" colSpan={3}>
+                {name}
+              </th>
+            </tr>
+            {rows.map(({ action, keys, mac, note }) => (
+              <tr key={action}>
+                <td>
+                  {action}
+                  {note && <small>{note}</small>}
+                </td>
+                <td colSpan={mac ? 1 : 2}>
+                  <Keys keys={keys} />
+                </td>
+                {mac && (
+                  <td>
+                    <Keys keys={mac} />
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </main>
+  );
+}
