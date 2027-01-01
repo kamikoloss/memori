@@ -29,7 +29,7 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
       [
         "[https://example.com/a.png]",
         "画像を表示",
-        "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像を追加すると、自動で書き込まれます",
+        "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像を追加すると、自動で書き込まれます。カーソルのある行でも画像のまま見え、Backspace でまとめて消せます",
       ],
     ],
   },

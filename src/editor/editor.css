@@ -127,6 +127,15 @@
   max-height: 300px;
   vertical-align: top;
 }
+/* 大きさがまだ分からない間は、写真やスクリーンショットがなりやすい高さを空けておく */
+.cm-image-loading {
+  min-height: 300px;
+}
+.cm-image-sized {
+  width: min(var(--width) * 1px, 300px * var(--width) / var(--height));
+  min-height: 0;
+  aspect-ratio: var(--width) / var(--height);
+}
 
 .cm-uploading {
   color: var(--muted);
