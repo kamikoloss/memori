@@ -64,6 +64,8 @@ export function useLocation(): Location {
   );
 }
 
+/** プロジェクト名と重ならないよう、`/` のクエリにする */
+export const HELP_PATH = "/?help";
 export const projectPath = (project: string) => `/${encodeURIComponent(project)}`;
 export const newPagePath = (project: string) => `${projectPath(project)}?new`;
 export const samplePath = (project: string) => `${projectPath(project)}?sample`;
