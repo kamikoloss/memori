@@ -55,6 +55,38 @@ test("箇条書きのインデント操作", async ({ page }) => {
   await expectSaved(page, " a\n  b\n c\nd");
 });
 
+test("空の箇条書きでも、カーソルと変換中の文字が記号の後ろに出る", async ({ page }) => {
+  await open(page, "\n\u3000\n下の行");
+  const bullet = page.locator(".cm-bullet");
+  /** 記号の右端から見た、カーソルの位置 */
+  const caretGap = (n: number) =>
+    bullet.nth(n).evaluate((el) => {
+      const mark = getComputedStyle(el, "::after");
+      const markRight =
+        el.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width);
+      return getSelection()!.getRangeAt(0).getBoundingClientRect().left - markRight;
+    });
+
+  await line(page, 2).click();
+  expect(await caretGap(0)).toBeGreaterThan(3);
+
+  await line(page, 1).click();
+  await page.keyboard.press("Tab");
+  expect(await caretGap(0)).toBeGreaterThan(3);
+  await page.keyboard.press("Tab");
+  expect(await caretGap(0)).toBeGreaterThan(3);
+  await page.keyboard.press("Shift+Tab");
+  expect(await caretGap(0)).toBeGreaterThan(3);
+
+  const ime = await page.context().newCDPSession(page);
+  const text = "にほんご";
+  await ime.send("Input.imeSetComposition", { text, selectionStart: 4, selectionEnd: 4 });
+  // 4文字ぶん (16px × 4) 進み、途中で切れていない
+  expect(await caretGap(0)).toBeGreaterThan(60);
+  await ime.send("Input.insertText", { text: "日本語" });
+  await expectSaved(page, " 日本語\n\u3000\n下の行");
+});
+
 test("リンクの補完", async ({ page }) => {
   const memo = unique("設計メモ");
   await open(page, `[${memo}] [買い物]\n`);
