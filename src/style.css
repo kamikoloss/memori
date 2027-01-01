@@ -39,7 +39,7 @@ header {
   text-decoration: none;
 }
 a {
-  color: var(--accent);
+  color: inherit;
 }
 button,
 .button {
@@ -65,6 +65,7 @@ section h2 {
 }
 .hop {
   color: var(--text);
+  text-decoration: none;
   font-weight: 700;
 }
 .cards {
@@ -236,9 +237,16 @@ header .button {
   display: flex;
   gap: 8px;
 }
-.actions {
+.settings {
+  display: flex;
   justify-self: end;
-  font-size: 13px;
+  /* 押せる範囲は広く、絵の右端は本文の端にそろえる */
+  margin-right: -8px;
+  padding: 8px;
+  color: var(--muted);
+}
+.settings:hover {
+  color: var(--text);
 }
 @media (max-width: 640px) {
   header {
