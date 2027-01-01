@@ -16,7 +16,7 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 | API | Cloudflare Workers + Hono | `/api/*`。静的ファイルも同じ Worker から配信する |
 | DB | Cloudflare D1(SQLite) | ページ本文とリンク。ORM は使わず SQL を直接書く |
 | 全文検索 | D1 の FTS5 | 日本語は2文字ずつに分けて索引に入れる |
-| ログイン | パスキー(SimpleWebAuthn) | パスワードを持たない。セッションは D1 に保存 |
+| ログイン | Cloudflare Access | 許可したメールアドレスの人だけが入れる。アプリ側に登録やログインの機能は無い |
 | テスト | Vitest / Playwright | 単体テスト / 実際の Worker と D1 を動かすブラウザテスト |
 | 開発・デプロイ | cf CLI + Workers Builds | `main` への push で自動デプロイ |
 
@@ -47,7 +47,13 @@ npm run dev
 `main` に push すると、Cloudflare Workers Builds が単体テスト、ビルド、DB のマイグレーション、デプロイを順に行う。途中で失敗したら反映されない。
 Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare のダッシュボード側(Settings > Builds)にある。
 
-パスキーは登録したときのドメインでしか使えない。公開先のドメインを変えると、登録済みの人がログインできなくなるので注意する。
+## 使える人
+
+Cloudflare Access のアプリ「memori」で許可したメールアドレスの人だけが使える。人を増やすときは、そのポリシーにメールアドレスを足す。ページは人ごとに分かれる。
+
+- Worker は、Access が付けるトークンの署名を毎回確かめ、メールアドレスを `pages.user_id` に使う。同じ人のメールアドレスが変わると、前のページは見えなくなる
+- Access のチーム名やアプリを変えたら、`worker/access.ts` の `ISSUER` と `AUDIENCE` も変える。合っていないと誰も使えない
+- 手元(`localhost`)では Access を通らず、`dev@localhost` という人として扱う。Cookie の `dev_user` で別の人に切り替えられる
 
 ## 構成
 
@@ -58,7 +64,7 @@ Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare
 - `src/pages/` 一覧とページの画面
   - `saver.ts` 自動保存。まとめ送り、再試行、競合の検出
 - `worker/` API
-  - `auth.ts` 登録、ログイン、セッション
+  - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる
   - `pages.ts` ページの読み書き。必ずログイン中の人のものに絞る。タイトルを打ち終えたら、リンク元も書き換える
   - `search.ts` 全文検索。索引の更新もここで行う
 - `migrations/` D1 のテーブル定義
@@ -76,7 +82,6 @@ Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare
 
 - [x] エディターの試作
 - [x] ページの保存、一覧、リンク、2 hop リンク
-- [x] ユーザー登録
 - [x] タイトル変更時に、リンク元も書き換える
 - [x] 全文検索
 - [ ] 同時編集

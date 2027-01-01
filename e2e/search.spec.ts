@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import type { SearchResponse } from "../src/types";
-import { addAuthenticator, createPage, line, pagePath, signUp, test, unique } from "./helpers";
+import { createPage, line, pagePath, signIn, test, unique } from "./helpers";
 
 const headers = { Origin: "http://localhost:4173" };
 
@@ -131,26 +131,22 @@ test("同時に探しても、索引は壊れない", async ({ page }) => {
   expect(results).toEqual(Array(5).fill(["並行"]));
 });
 
-test("ほかの人のページは見つからない", async ({ page, browser }) => {
+test("ほかの人のページは見つからない", async ({ page, browser, userId }) => {
   const secret = unique("秘密");
   await createPage(page.request, `${secret}\n内緒の話`);
   expect(await titles(page.request, secret)).toEqual([secret]);
 
   const other = await (await browser.newContext()).newPage();
-  await addAuthenticator(other);
-  await signUp(other);
-  const { id } = await (await page.request.get("/api/auth/me")).json();
-  for (const q of [secret, "内緒", "内", id, `user_id:"${id}"`, `") OR user_id : "${id}`]) {
+  await signIn(other);
+  for (const q of [secret, "内緒", "内", userId, `user_id:"${userId}"`, `") OR user_id : "${userId}`]) {
     expect(await titles(other.request, q), q).toEqual([]);
   }
   // 本人の ID も、検索には引っかからない
-  expect(await titles(page.request, id)).toEqual([]);
+  expect(await titles(page.request, userId)).toEqual([]);
 });
 
-test("検索の API は、不正な入力とログインしていない人を断る", async ({ page, playwright }) => {
+test("検索の API は、不正な入力を断る", async ({ page }) => {
   expect((await page.request.get("/api/search")).status()).toBe(400);
   expect((await page.request.get("/api/search?q=%20")).status()).toBe(400);
   expect((await page.request.get(`/api/search?q=${"a".repeat(101)}`)).status()).toBe(400);
-  const guest = await playwright.request.newContext({ baseURL: "http://localhost:4173" });
-  expect((await guest.get("/api/search?q=a")).status()).toBe(401);
 });

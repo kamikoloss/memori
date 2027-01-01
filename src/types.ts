@@ -62,8 +62,3 @@ export type SaveResponse =
   | { ok: false; reason: "conflict"; page: Page | null }
   /** 同じタイトルの別ページがある */
   | { ok: false; reason: "duplicate" };
-
-export interface User {
-  id: string;
-  name: string;
-}

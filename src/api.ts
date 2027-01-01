@@ -1,16 +1,9 @@
 import type {
-  AuthenticationResponseJSON,
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-  RegistrationResponseJSON,
-} from "@simplewebauthn/browser";
-import type {
   PageListResponse,
   PageResponse,
   SaveRequest,
   SaveResponse,
   SearchResponse,
-  User,
 } from "./types";
 
 export class ApiError extends Error {
@@ -22,10 +15,10 @@ export class ApiError extends Error {
   }
 }
 
-let expiredListener: (() => void) | undefined;
+let expiredListener: ((expired: boolean) => void) | undefined;
 
-/** ログインの期限が切れたことを API が返したときに呼ぶ */
-export function onSessionExpired(listener: () => void) {
+/** Access のログインが切れているかどうかを、API の応答のたびに伝える */
+export function onSessionExpired(listener: (expired: boolean) => void) {
   expiredListener = listener;
   return () => {
     expiredListener = undefined;
@@ -33,9 +26,12 @@ export function onSessionExpired(listener: () => void) {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  const headers = new Headers(init?.headers);
+  // これがあると、Access はログイン画面に転送せず 401 を返す
+  headers.set("X-Requested-With", "XMLHttpRequest");
+  const res = await fetch(`/api${path}`, { ...init, headers });
+  expiredListener?.(res.status === 401);
   if (!res.ok) {
-    if (res.status === 401) expiredListener?.();
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(res.status, body?.error ?? `エラー (${res.status})`);
   }
@@ -57,20 +53,4 @@ export const api = {
   savePage: (id: string, body: SaveRequest) =>
     request<SaveResponse>(`/pages/${id}`, json("PUT", body)),
   deletePage: (id: string) => request<void>(`/pages/${id}`, { method: "DELETE" }),
-
-  me: () => request<User | null>("/auth/me"),
-  registerOptions: (name: string) =>
-    request<PublicKeyCredentialCreationOptionsJSON>(
-      "/auth/register/options",
-      json("POST", { name }),
-    ),
-  addPasskeyOptions: () =>
-    request<PublicKeyCredentialCreationOptionsJSON>("/auth/passkeys/options", json("POST", {})),
-  registerVerify: (body: RegistrationResponseJSON) =>
-    request<User>("/auth/register/verify", json("POST", body)),
-  loginOptions: () =>
-    request<PublicKeyCredentialRequestOptionsJSON>("/auth/login/options", json("POST", {})),
-  loginVerify: (body: AuthenticationResponseJSON) =>
-    request<User>("/auth/login/verify", json("POST", body)),
-  logout: () => request<void>("/auth/logout", json("POST", {})),
 };
