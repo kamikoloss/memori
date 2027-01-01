@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLines, extractLinks, parseInline } from "./syntax";
+import { classifyLines, excerptOf, extractLinks, parseInline, titleKey, titleOf } from "./syntax";
 
 describe("parseInline", () => {
   it("ページリンクの位置とタイトルを返す", () => {
@@ -65,4 +65,20 @@ it("extractLinks はコード内を無視し、重複を除く", () => {
   expect(
     extractLinks(["[題]", "[A] #B [* [C]]", "code:x", " [D]", "[A] `[E]`"]),
   ).toEqual(["A", "B", "C"]);
+});
+
+it("titleKey は表記の揺れを吸収する", () => {
+  expect(titleKey(" Hello  World ")).toBe("hello_world");
+  expect(titleKey("ＡＢＣ　設計")).toBe(titleKey("abc 設計"));
+});
+
+it("titleOf は1行目を返す", () => {
+  expect(titleOf(" 題 \n本文")).toBe("題");
+  expect(titleOf("")).toBe("");
+});
+
+it("excerptOf は記法を取り除く", () => {
+  expect(excerptOf("題\n\n [* 太字と[リンク]] `x`\n[https://example.com 例] #タグ")).toBe(
+    "太字とリンク x\n例 #タグ",
+  );
 });

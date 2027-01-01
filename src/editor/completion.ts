@@ -7,7 +7,7 @@ import {
 } from "@codemirror/autocomplete";
 import { EditorState, type Extension } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
-import { extractLinks } from "../syntax";
+import { extractLinks, titleKey } from "../syntax";
 import { lineInfoAt } from "./decorations";
 
 function applyLink(view: EditorView, { label }: Completion, from: number, to: number) {
@@ -19,7 +19,9 @@ function applyLink(view: EditorView, { label }: Completion, from: number, to: nu
   });
 }
 
-function linkSource(context: CompletionContext) {
+const MAX_OPTIONS = 50;
+
+const linkSource = (getTitles: () => string[]) => (context: CompletionContext) => {
   const { state, pos } = context;
   const line = state.doc.lineAt(pos);
   const { kind } = lineInfoAt(state, line.number);
@@ -34,19 +36,24 @@ function linkSource(context: CompletionContext) {
   const others: string[] = [];
   let n = 0;
   for (const text of state.doc.iterLines()) others.push(++n === line.number ? "" : text);
-  const needle = query.toLowerCase();
-  const options = extractLinks(others)
-    .filter((title) => title !== query && title.toLowerCase().includes(needle))
+  const needle = titleKey(query);
+  const candidates = new Map<string, string>();
+  for (const title of [...extractLinks(others), ...getTitles()]) {
+    const key = titleKey(title);
+    if (key.includes(needle) && title !== query && !candidates.has(key)) candidates.set(key, title);
+  }
+  const options = [...candidates.values()]
+    .slice(0, MAX_OPTIONS)
     .map((label) => ({ label, apply: applyLink }));
   return options.length ? { from: match.from + 1, options, filter: false } : null;
-}
+};
 
-export function linkInput(): Extension {
+export function linkInput(getTitles: () => string[]): Extension {
   return [
     EditorState.languageData.of(() => [{ closeBrackets: { brackets: ["[", "`"] } }]),
     closeBrackets(),
     // 新しいタイトルを打って Enter したときに、候補で上書きしない
-    autocompletion({ override: [linkSource], selectOnOpen: false, icons: false }),
+    autocompletion({ override: [linkSource(getTitles)], selectOnOpen: false, icons: false }),
     keymap.of(closeBracketsKeymap),
   ];
 }

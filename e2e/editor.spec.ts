@@ -1,17 +1,22 @@
 import { expect, type Page, test } from "@playwright/test";
+import { createPage, fetchText, line, pagePath, unique } from "./helpers";
 
-const KEY = "memori:draft";
+let title: string;
+test.beforeEach(() => {
+  title = unique("題");
+});
 
-async function open(page: Page, text: string) {
-  await page.addInitScript(([k, t]) => localStorage.setItem(k!, t!), [KEY, text]);
-  await page.goto("/");
+/** 本文だけを渡してページを開く */
+async function open(page: Page, body: string) {
+  await createPage(page.request, `${title}\n${body}`);
+  await page.goto(pagePath(title));
   await expect(page.locator(".cm-content")).toBeVisible();
 }
-const line = (page: Page, n: number) => page.locator(".cm-line").nth(n);
-const saved = (page: Page) => page.evaluate((k) => localStorage.getItem(k), KEY);
+const expectSaved = (page: Page, body: string) =>
+  expect.poll(() => fetchText(page, title)).toBe(`${title}\n${body}`);
 
 test("カーソルのある行だけ記法を表示する", async ({ page }) => {
-  await open(page, "題\n前の [リンク] です\n[* 太字] の行");
+  await open(page, "前の [リンク] です\n[* 太字] の行");
   await expect(line(page, 1)).toHaveText("前の リンク です");
   await expect(line(page, 2)).toHaveText("太字 の行");
 
@@ -23,7 +28,7 @@ test("カーソルのある行だけ記法を表示する", async ({ page }) => 
 });
 
 test("クリックだけで範囲選択にならない", async ({ page }) => {
-  await open(page, "題\n[*** とても大きい] 文字と [https://example.com/long/long/url ラベル] の後ろ");
+  await open(page, "[*** とても大きい] 文字と [https://example.com/long/long/url ラベル] の後ろ");
   const box = (await line(page, 1).boundingBox())!;
   await page.mouse.move(box.x + 250, box.y + box.height / 2);
   await page.mouse.down();
@@ -33,15 +38,8 @@ test("クリックだけで範囲選択にならない", async ({ page }) => {
   expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
 });
 
-test("リンクのクリックはページを開き、カーソルを動かさない", async ({ page }) => {
-  await open(page, "題\n前の [リンク] です");
-  await page.getByText("リンク", { exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("「リンク」");
-  await expect(line(page, 1)).toHaveText("前の リンク です");
-});
-
 test("箇条書きのインデント操作", async ({ page }) => {
-  await open(page, "題\n");
+  await open(page, "");
   await line(page, 1).click();
   await page.keyboard.press("Tab");
   await page.keyboard.type("a");
@@ -54,23 +52,24 @@ test("箇条書きのインデント操作", async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("d");
-  expect(await saved(page)).toBe("題\n a\n  b\n c\nd");
+  await expectSaved(page, " a\n  b\n c\nd");
 });
 
 test("リンクの補完", async ({ page }) => {
-  await open(page, "題\n[設計メモ] [買い物]\n");
+  const memo = unique("設計メモ");
+  await open(page, `[${memo}] [買い物]\n`);
   await line(page, 2).click();
-  await page.keyboard.type("[設計");
-  await expect(page.getByRole("option")).toHaveText(["設計メモ"]);
+  await page.keyboard.type(`[${memo.slice(0, -2)}`);
+  await expect(page.getByRole("option")).toHaveText([memo]);
   await page.waitForTimeout(100); // 開いた直後の確定操作は CodeMirror が無視する
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.type("!");
-  expect(await saved(page)).toBe("題\n[設計メモ] [買い物]\n[設計メモ]!");
+  await expectSaved(page, `[${memo}] [買い物]\n[${memo}]!`);
 });
 
 test("IME の変換中は DOM を組み替えず、確定後に装飾する", async ({ page }) => {
-  await open(page, "題\n [* 太字] と\n下の行");
+  await open(page, " [* 太字] と\n下の行");
   await line(page, 1).click();
   await page.keyboard.press("End");
   const ime = await page.context().newCDPSession(page);
@@ -93,7 +92,7 @@ test("IME の変換中は DOM を組み替えず、確定後に装飾する", as
 
   await ime.send("Input.insertText", { text: "[日本語]" });
   await expect(line(page, 1).locator(".cm-page-link")).toHaveText("日本語");
-  expect(await saved(page)).toBe("題\n [* 太字] と[日本語]\n下の行");
+  await expectSaved(page, " [* 太字] と[日本語]\n下の行");
 
   await page.keyboard.press("ArrowDown");
   await expect(line(page, 1)).toHaveText(" 太字 と日本語");

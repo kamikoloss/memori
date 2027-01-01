@@ -202,7 +202,7 @@ const decorationPlugin = ViewPlugin.fromClass(
 );
 
 export interface LinkHandlers {
-  openPage: (title: string) => void;
+  openPage: (title: string, newTab: boolean) => void;
 }
 
 function linkClicks({ openPage }: LinkHandlers): Extension {
@@ -220,7 +220,7 @@ function linkClicks({ openPage }: LinkHandlers): Extension {
     click: (e) => {
       const el = find(e);
       if (!el) return false;
-      if (el.dataset.page) openPage(el.dataset.page);
+      if (el.dataset.page) openPage(el.dataset.page, e.ctrlKey || e.metaKey);
       else if (el.dataset.href) window.open(el.dataset.href, "_blank", "noopener,noreferrer");
       return true;
     },

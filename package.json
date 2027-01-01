@@ -4,18 +4,23 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "npm run db:local",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "cf workers types && tsc && tsc -p tsconfig.worker.json",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "deploy": "cf deploy"
+    "db:local": "cf d1 migrations apply 81bda680-da01-42a0-8161-c21a25c86f32 --local",
+    "db:remote": "cf d1 migrations apply 81bda680-da01-42a0-8161-c21a25c86f32",
+    "deploy": "npm run db:remote && cf deploy --prebuilt"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
+    "hono": "^5.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

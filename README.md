@@ -1,6 +1,30 @@
 # memori
 
-Cloudflare 上で動く、Scrapbox 風のノートアプリ。いまはエディター単体の試作です。
+Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を `[リンク]` でつなぎながら書いていく。
+
+公開先: <https://memori.gloxi.workers.dev>
+
+## 技術スタック
+
+### 使っているもの
+
+| 領域 | 技術 | 役割 |
+|---|---|---|
+| 言語 | TypeScript | 記法パーサーなどをブラウザと Worker で共有する |
+| 画面 | React + Vite | 一覧やページの画面。ルーティングは `src/router.ts` に自前で持つ |
+| エディター | CodeMirror 6 | カーソルのある行だけ記法を見せる編集画面 |
+| API | Cloudflare Workers + Hono | `/api/*`。静的ファイルも同じ Worker から配信する |
+| DB | Cloudflare D1(SQLite) | ページ本文とリンク。ORM は使わず SQL を直接書く |
+| テスト | Vitest / Playwright | 単体テスト / 実際の Worker と D1 を動かすブラウザテスト |
+| 開発・デプロイ | cf CLI + Workers Builds | `main` への push で自動デプロイ |
+
+### 入れる予定のもの
+
+| 領域 | 技術 |
+|---|---|
+| 同時編集 | Durable Objects + Yjs |
+| 画像 | R2 |
+| 全文検索 | D1 の FTS5(日本語は2文字ずつに分割) |
 
 ## 動かす
 
@@ -11,27 +35,33 @@ npm run dev
 
 | コマンド | 内容 |
 |---|---|
-| `npm test` | 記法パーサーの単体テスト |
-| `npm run e2e` | ブラウザでのエディター操作テスト(初回は `npx playwright install chromium`) |
+| `npm run dev` | ローカル DB を用意して開発サーバーを起動 |
+| `npm test` | 単体テスト |
+| `npm run e2e` | ブラウザテスト(初回は `npx playwright install chromium`) |
 | `npm run build` | 型チェックとビルド |
+| `npx cf d1 migrations create <説明>` | DB の変更を `migrations/` に追加 |
 
 ## デプロイ
 
-`main` に push すると、Cloudflare Workers Builds がテストとビルドを行い、成功したら <https://memori.gloxi.workers.dev> に反映する。
+`main` に push すると、Cloudflare Workers Builds が単体テスト、ビルド、DB のマイグレーション、デプロイを順に行う。途中で失敗したら反映されない。
 Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare のダッシュボード側(Settings > Builds)にある。
 
 ## 構成
 
-- `src/syntax.ts` 記法パーサー。UI に依存せず、サーバーでも使える
+- `src/syntax.ts` 記法パーサー。UI に依存せず、Worker でも使う
+- `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
-  - `decorations.ts` 記法の表示切り替え、IME 変換中の制御、リンクのクリック
-  - `commands.ts` 改行とインデント
-  - `completion.ts` `[` の補完
+- `src/pages/` 一覧とページの画面
+  - `saver.ts` 自動保存。まとめ送り、再試行、競合の検出
+- `worker/` API
+- `migrations/` D1 のテーブル定義
 
 ## 予定
 
 - [x] エディターの試作
-- [ ] ページの保存、一覧、リンク、2 hop リンク(Workers + D1)
-- [ ] 同時編集(Durable Objects + Yjs)
-- [ ] 画像(R2)、検索、認証
+- [x] ページの保存、一覧、リンク、2 hop リンク
+- [ ] ユーザー登録
+- [ ] 同時編集
+- [ ] タイトル変更時に、リンク元も書き換える
+- [ ] 画像、検索
 - [ ] Scrapbox の JSON インポート、公開ページ

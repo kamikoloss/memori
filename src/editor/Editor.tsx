@@ -11,15 +11,17 @@ interface Props {
   /** 最初の内容。以後の変更は反映されないので、差し替えるときは key を変える */
   initialText: string;
   onChange: (text: string) => void;
-  onOpenPage: (title: string) => void;
+  onOpenPage: (title: string, newTab: boolean) => void;
+  /** リンク補完に出す、ほかのページのタイトル */
+  getTitles: () => string[];
 }
 
-export function Editor({ initialText, onChange, onOpenPage }: Props) {
+export function Editor({ initialText, onChange, onOpenPage, getTitles }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const initial = useRef(initialText);
-  const handlers = useRef({ onChange, onOpenPage });
+  const handlers = useRef({ onChange, onOpenPage, getTitles });
   useEffect(() => {
-    handlers.current = { onChange, onOpenPage };
+    handlers.current = { onChange, onOpenPage, getTitles };
   });
 
   useEffect(() => {
@@ -31,9 +33,9 @@ export function Editor({ initialText, onChange, onOpenPage }: Props) {
           history(),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
-          notation({ openPage: (title) => handlers.current.onOpenPage(title) }),
+          notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
           // 補完の Enter を改行より優先させるため、この順に並べる
-          linkInput(),
+          linkInput(() => handlers.current.getTitles()),
           keymap.of([...notationKeymap, ...historyKeymap, ...defaultKeymap]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) handlers.current.onChange(u.state.doc.toString());
