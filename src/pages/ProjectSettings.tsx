@@ -35,9 +35,15 @@ export function ProjectSettings({ project, onChange }: Props) {
     if (invalid) return;
     setBusy(true);
     try {
-      const renamed = await api.renameProject(project, name);
+      let renamed = await api.renameProject(project, name);
       forgetTitles(project);
-      onChange(renamed);
+      forgetTitles(renamed.name);
+      try {
+        while (renamed.more) renamed = await api.renameProject(renamed.name, renamed.name);
+      } catch {
+        // 名前は変わっている。リンク元の書き換えの残りは、次に開いたときに Worker が続ける
+      }
+      onChange({ name: renamed.name });
       await navigate(projectPath(renamed.name));
     } catch (e) {
       setRenameError(messageOf(e, "変更できませんでした"));
@@ -76,7 +82,7 @@ export function ProjectSettings({ project, onChange }: Props) {
             変更する
           </button>
         </div>
-        <p id="rename-note">URL も変わります。前の名前の URL は開けなくなります。</p>
+        <p id="rename-note">URL も変わります。前の名前の URL は開けなくなります。自分のページにあるこのプロジェクトへのリンクは、新しい名前に書き換わります。</p>
         {renameError && <p role="alert">{renameError}</p>}
       </form>
       <form className="form" onSubmit={remove}>

@@ -7,6 +7,8 @@ import type {
   SaveRequest,
   SaveResponse,
   SearchResponse,
+  OtherCard,
+  RenameResponse,
 } from "./types";
 
 export class ApiError extends Error {
@@ -58,7 +60,7 @@ export const api = {
   createProject: (name: string) => request<Project>("/projects", json("POST", { name })),
   getProject: (project: string) => request<ProjectInfo>(inProject(project, "")),
   renameProject: (project: string, name: string) =>
-    request<Project>(inProject(project, ""), json("PATCH", { name })),
+    request<RenameResponse>(inProject(project, ""), json("PATCH", { name })),
   deleteProject: (project: string) => request<void>(inProject(project, ""), { method: "DELETE" }),
 
   listImages: () => request<ProjectImages[]>("/images"),
@@ -73,6 +75,8 @@ export const api = {
   listTitles: (project: string) => request<string[]>(inProject(project, "/titles")),
   getPage: (project: string, title: string) =>
     request<PageResponse>(inProject(project, `/page?title=${encodeURIComponent(title)}`)),
+  listOthers: (project: string, id: string) =>
+    request<OtherCard[]>(inProject(project, `/pages/${id}/others`)),
   savePage: (project: string, id: string, body: SaveRequest) =>
     request<SaveResponse>(inProject(project, `/pages/${id}`), json("PUT", body)),
   deletePage: (project: string, id: string) =>

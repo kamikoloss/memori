@@ -24,13 +24,14 @@ import {
 import { yUndoManagerKeymap } from "y-codemirror.next";
 import { extractLinks, indentOf, type InlineNode, parseInline, TABLE_START } from "../syntax";
 import { diffText } from "../ytext";
-import { linkInput, tab } from "./completion";
+import { linkInput, type LinkTargets, tab } from "./completion";
 import {
   cellLine,
   decoClass,
   ImageWidget,
   type LinkHandlers,
   lineInfoAt,
+  linkData,
   linkClickHandlers,
   notation,
   VideoWidget,
@@ -50,7 +51,7 @@ import {
 } from "./tableState";
 
 interface Options extends LinkHandlers {
-  getTitles: () => string[];
+  linkTargets: LinkTargets;
   imageHandlers: ImageHandlers;
 }
 
@@ -85,8 +86,11 @@ function renderInline(text: string, nodes: InlineNode[], from: number, to: numbe
         span(decoClass(n), renderInline(text, n.children, n.innerFrom, n.innerTo, view));
         break;
       case "link":
-        span("cm-page-link", text.slice(n.from + 1, n.to - 1)).dataset.page = n.title;
+      case "project-link": {
+        const el = span("cm-page-link", text.slice(n.from + 1, n.to - 1));
+        for (const [name, value] of Object.entries(linkData(n))) el.setAttribute(name, value);
         break;
+      }
       case "url":
         span("cm-url-link", text.slice(n.labelFrom, n.labelTo)).dataset.href = n.href;
         break;
@@ -412,10 +416,13 @@ class TableView {
           oneLine,
           notation(options),
           linkShortcut(),
-          linkInput(() => [
-            ...extractLinks(view.state.doc.iterLines()),
-            ...options.getTitles(),
-          ]),
+          linkInput({
+            ...options.linkTargets,
+            titles: () => [
+              ...extractLinks(view.state.doc.iterLines()),
+              ...options.linkTargets.titles(),
+            ],
+          }),
           EditorView.domEventHandlers({
             paste: (e) => this.paste(e),
             blur: () => {

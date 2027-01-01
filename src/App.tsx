@@ -11,6 +11,7 @@ import { ProjectList } from "./pages/ProjectList";
 import { ProjectSettings } from "./pages/ProjectSettings";
 import { projectKey } from "./project";
 import {
+  currentLocation,
   HELP_PATH,
   KEYS_PATH,
   IMAGES_PATH,
@@ -28,17 +29,18 @@ import type { Project } from "./types";
 interface ProjectScreenProps {
   path: string;
   project: string;
+  projects: string[];
   /** 名前が変わった、または null なら削除された */
   onChange: (next: Project | null) => void;
 }
 
-function ProjectScreen({ path, project, onChange }: ProjectScreenProps) {
+function ProjectScreen({ path, project, projects, onChange }: ProjectScreenProps) {
   const { title } = parsePath(path);
   const search = path.split("?")[1];
-  if (title !== null) return <PageView project={project} title={title} />;
-  if (search === "new") return <PageView project={project} title={null} />;
+  if (title !== null) return <PageView project={project} projects={projects} title={title} />;
+  if (search === "new") return <PageView project={project} projects={projects} title={null} />;
   if (search === "sample") {
-    return <PageView project={project} title={null} initialText={SAMPLE} />;
+    return <PageView project={project} projects={projects} title={null} initialText={SAMPLE} />;
   }
   if (search === "settings") return <ProjectSettings project={project} onChange={onChange} />;
   return <PageList project={project} query={queryOf(path)} />;
@@ -86,12 +88,17 @@ export function App() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [failed, setFailed] = useState(false);
 
+  /** プロジェクトの一覧を最後に取得したときの visit */
+  const [loadedAt, setLoadedAt] = useState(-1);
+
   const load = useCallback(async () => {
     setFailed(false);
+    const { visit } = currentLocation();
     try {
       const loaded = await api.listProjects();
       upgradePath(loaded);
       setProjects(loaded);
+      setLoadedAt(visit);
     } catch {
       setFailed(true);
     }
@@ -105,6 +112,12 @@ export function App() {
 
   const requested = parsePath(path).project;
   const project = projects?.find((p) => requested && projectKey(p.name) === projectKey(requested));
+
+  // 一覧を取得したあとに、ほかの画面で作ったか、名前を変えたプロジェクトかもしれないので、取り直して確かめる
+  const unsure = projects !== null && requested !== null && !project && loadedAt !== visit;
+  useEffect(() => {
+    if (unsure) void load();
+  }, [unsure, visit, load]);
 
   return (
     <>
@@ -142,10 +155,13 @@ export function App() {
             key={visit}
             path={path}
             project={project.name}
+            projects={projects.map((p) => p.name)}
             onChange={(next) =>
               setProjects(projects.flatMap((p) => (p !== project ? [p] : next ? [next] : [])))
             }
           />
+        ) : unsure ? (
+          <main aria-busy="true" />
         ) : requested ? (
           <p className="empty">
             プロジェクト「{requested}」は見つかりません。<Link href="/">プロジェクトの一覧</Link>

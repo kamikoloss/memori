@@ -131,6 +131,14 @@ section h2 {
   font-size: 14px;
   overflow: hidden;
 }
+.card small {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .card span {
   color: var(--muted);
   white-space: pre-line;

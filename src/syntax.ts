@@ -1,4 +1,5 @@
 import { isImagePath } from "./image";
+import { projectNameError } from "./project";
 import { videoAt, videoThumbnail } from "./video";
 
 /**
@@ -27,6 +28,13 @@ export interface LinkNode extends Range {
   type: "link";
   title: string;
 }
+/** 別のプロジェクトへのリンク。title が null なら、プロジェクトの一覧を指す */
+export interface ProjectLinkNode extends Range {
+  type: "project-link";
+  project: string;
+  title: string | null;
+}
+export type AnyLinkNode = LinkNode | ProjectLinkNode;
 export interface UrlNode extends Range {
   type: "url";
   href: string;
@@ -46,11 +54,32 @@ export interface VideoNode extends Range {
 export interface CodeNode extends Range {
   type: "code";
 }
-export type InlineNode = DecoNode | LinkNode | UrlNode | ImageNode | VideoNode | CodeNode;
+export type InlineNode =
+  | DecoNode
+  | AnyLinkNode
+  | UrlNode
+  | ImageNode
+  | VideoNode
+  | CodeNode;
 
 const URL_RE = /^https?:\/\/[^\s\]]+/;
 const IMAGE_RE = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?$/i;
 const DECO_RE = /^([*/\-_]+)[ \u3000]+(?=\S)/;
+
+/** `/プロジェクト名` か `/プロジェクト名/ページ名` を読む。プロジェクト名に使えない文字があれば null */
+export function parseProjectLink(
+  inner: string,
+): { project: string; title: string | null } | null {
+  const [, project, title] = /^\/([^/]+)(?:\/(.*))?$/.exec(inner.trim()) ?? [];
+  if (!project || projectNameError(project.normalize("NFKC"))) return null;
+  return { project, title: title?.trim() || null };
+}
+
+/** リンクの [ ] の中身 */
+export const projectLinkText = (project: string, title: string | null) =>
+  title === null ? `/${project}` : `/${project}/${title}`;
+const linkText = (link: AnyLinkNode) =>
+  link.type === "link" ? link.title : projectLinkText(link.project, link.title);
 
 /** `open` にある `[` と対になる `]` の位置。なければ -1 */
 function findClose(text: string, open: number): number {
@@ -108,6 +137,8 @@ function parseBracket(text: string, from: number, offset: number): InlineNode | 
   m = /^(.*\S)\s+(https?:\/\/\S+)\s*$/.exec(inner);
   if (m) return url(m[2]!, 0, m[1]!.length);
 
+  const other = parseProjectLink(inner);
+  if (other) return { type: "project-link", ...range, ...other };
   return { type: "link", ...range, title: inner.trim() };
 }
 
@@ -211,39 +242,50 @@ function inlineOf(line: string, info: LineInfo): InlineNode[] {
   return cellsOf(line, info).flatMap(({ from, to }) => parseInline(line.slice(from, to), from));
 }
 
+const isLink = (n: InlineNode): n is AnyLinkNode =>
+  n.type === "link" || n.type === "project-link";
+
 /** 1行の中のページリンクを、装飾の中も含めて出現順に返す */
-function linksIn(nodes: InlineNode[]): LinkNode[] {
+function linksIn(nodes: InlineNode[]): AnyLinkNode[] {
   return nodes.flatMap((n) => {
-    if (n.type === "link") return [n];
+    if (isLink(n)) return [n];
     return n.type === "deco" ? linksIn(n.children) : [];
   });
 }
 
 /** 1行目の中のページリンク。1行目で働く記法はこれだけで、ほかはただの文字になる */
-export function titleLinks(line: string): LinkNode[] {
-  return parseInline(line).filter((n) => n.type === "link");
+export function titleLinks(line: string): AnyLinkNode[] {
+  return parseInline(line).filter(isLink);
 }
 
-function linksOf(line: string, info: LineInfo): LinkNode[] {
+function linksOf(line: string, info: LineInfo): AnyLinkNode[] {
   if (info.kind === "title") return titleLinks(line);
   return linksIn(inlineOf(line, info));
 }
 
-/** 文書内のページリンクのタイトルを、出現順・重複なしで返す */
-export function extractLinks(lines: Iterable<string>): string[] {
+/** 文書内のページリンクを、別のプロジェクトへのものも含めて出現順に返す */
+export function findLinks(lines: Iterable<string>): AnyLinkNode[] {
   const all = [...lines];
   const infos = classifyLines(all);
-  const titles = new Set<string>();
-  all.forEach((text, i) => {
-    for (const link of linksOf(text, infos[i]!)) titles.add(link.title);
-  });
-  return [...titles];
+  return all.flatMap((text, i) => linksOf(text, infos[i]!));
+}
+
+/** 文書内の、同じプロジェクトへのリンクのタイトルを、出現順・重複なしで返す */
+export function extractLinks(lines: Iterable<string>): string[] {
+  const titles = findLinks(lines).flatMap((link) => (link.type === "link" ? [link.title] : []));
+  return [...new Set(titles)];
 }
 
 /** `[タイトル]` と書いてリンクになるか。`[` を含むものや URL などはリンクにできない */
 export function isLinkable(title: string): boolean {
   const [node, ...rest] = parseInline(`[${title}]`);
   return node?.type === "link" && node.title === title && !rest.length;
+}
+
+/** プロジェクトの外から `[/プロジェクト名/タイトル]` と書いてリンクになるか */
+export function isLinkableFrom(project: string, title: string | null): boolean {
+  const [node, ...rest] = parseInline(`[${projectLinkText(project, title)}]`);
+  return node?.type === "project-link" && node.title === title && !rest.length;
 }
 
 /** 装飾の中も含めた、装飾以外のノード */
@@ -274,55 +316,58 @@ export function linkEdit(
   to = from + text.length;
   if (!empty && !text) return null;
 
-  const isLink = (n: InlineNode) => n.type !== "code" && n.type !== "deco";
+  const linked = (n: InlineNode) => n.type !== "code" && n.type !== "deco";
   // 途中で切ると壊れるもの
   const cut = leavesIn(parseInline(line)).find(
     (n) => (n.from < from && from < n.to) || (n.from < to && to < n.to),
   );
   if (cut) {
-    return empty && isLink(cut) ? { from: cut.to, to: cut.to, insert: "", cursor: cut.to } : null;
+    return empty && linked(cut) ? { from: cut.to, to: cut.to, insert: "", cursor: cut.to } : null;
   }
   const after = `${line.slice(0, from)}[${text || "x"}]${line.slice(to)}`;
-  const made = leavesIn(parseInline(after)).some((n) => n.from === from && isLink(n));
+  const made = leavesIn(parseInline(after)).some((n) => n.from === from && linked(n));
   if (!made) return null;
   return { from, to, insert: `[${text}]`, cursor: from + (empty ? 1 : text.length + 2) };
 }
 
+/** 書き換えるリンクなら、[ ] の新しい中身を返す */
+export type Rewrite = (link: AnyLinkNode) => string | null;
+
 /**
- * from(titleKey の集合)へのリンクを、to へのリンクに書き換える。
+ * リンクの [ ] の中身を書き換える。
  * 書き換えると記法が崩れる行があるときは、何も変えずに元の文書を返す。
  * keepTitle なら、ページの名前が変わらないように1行目を残す。
  */
-export function renameLinks(
-  text: string,
-  from: ReadonlySet<string>,
-  to: string,
-  keepTitle = false,
-): string {
-  const matches = (link: LinkNode) => from.has(titleKey(link.title));
+export function rewriteLinks(text: string, rewrite: Rewrite, keepTitle = false): string {
   const lines = text.split("\n");
   const infos = classifyLines(lines);
   for (const [i, line] of lines.entries()) {
     if (keepTitle && i === 0) continue;
     const links = linksOf(line, infos[i]!);
-    if (!links.some(matches)) continue;
+    const expected: string[] = [];
     let out = "";
     let pos = 0;
-    for (const link of links.filter(matches)) {
+    for (const link of links) {
+      const to = rewrite(link);
+      expected.push(to ?? linkText(link));
+      if (to === null) continue;
       out += `${line.slice(pos, link.from)}[${to}]`;
       pos = link.to;
     }
+    if (!pos) continue;
     out += line.slice(pos);
     // タイトルに含まれる ` が、行内の別の ` と対になることがある
-    const expected = links.map((link) => (matches(link) ? to : link.title));
-    const actual = linksOf(out, infos[i]!).map((link) => link.title);
+    const actual = linksOf(out, infos[i]!).map(linkText);
     if (JSON.stringify(actual) !== JSON.stringify(expected)) return text;
     lines[i] = out;
   }
   return lines.join("\n");
 }
 
-/** ページのタイトルは本文の1行目。リンクの [ ] は含めないので、付け外ししても変わらない */
+/**
+ * ページのタイトルは本文の1行目。リンクの [ ] は含めないので、付け外ししても変わらない。
+ * 別のプロジェクトへのリンクは、ページ名だけにする(`/` で始まる名前だと、そのページへリンクできない)
+ */
 export function titleOf(text: string): string {
   const line = text.split("\n", 1)[0]!;
   return plainText(line, titleLinks(line), 0, line.length).trim();
@@ -339,6 +384,7 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
   for (const n of nodes) {
     out += text.slice(pos, n.from);
     if (n.type === "link") out += n.title;
+    else if (n.type === "project-link") out += n.title ?? n.project;
     else if (n.type === "url") out += text.slice(n.labelFrom, n.labelTo);
     else if (n.type === "code") out += text.slice(n.from + 1, n.to - 1);
     else if (n.type === "deco") out += plainText(text, n.children, n.innerFrom, n.innerTo);

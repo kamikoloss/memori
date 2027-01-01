@@ -144,7 +144,7 @@ test("名前を変えると URL も変わり、ページはそのまま残る", 
   // 大文字小文字だけの変更もできる
   const upper = next.toUpperCase();
   const res = await page.request.patch(api("", next), { data: { name: upper } });
-  expect(await res.json()).toEqual({ name: upper });
+  expect(await res.json()).toEqual({ name: upper, more: false });
 });
 
 test("名前を入力して確かめてから、中のページごと削除する", async ({ page }) => {

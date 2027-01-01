@@ -1,4 +1,5 @@
 import { getRoom } from "void/ws/server";
+import type { OnRelink, RenamedPage } from "./relink.ts";
 
 /** 1回のリクエストで知らせる部屋の数。Cloudflare の、1リクエストあたりの呼び出し数の上限より小さくする */
 const MAX_ROOMS = 800;
@@ -7,8 +8,13 @@ const MAX_ROOMS = 800;
 const roomOf = (id: string) => getRoom("/api/live/[project]/[id]", { params: { project: "-", id } });
 
 /** 知らせられなくても、部屋は次の保存のときに DB との違いに気づくので、失敗は記録だけする */
-async function callRooms(ids: string[], call: (room: ReturnType<typeof roomOf>) => Promise<void>) {
-  const results = await Promise.allSettled(ids.slice(0, MAX_ROOMS).map((id) => call(roomOf(id))));
+async function callRooms(
+  ids: string[],
+  call: (room: ReturnType<typeof roomOf>, index: number) => Promise<void>,
+) {
+  const results = await Promise.allSettled(
+    ids.slice(0, MAX_ROOMS).map((id, i) => call(roomOf(id), i)),
+  );
   for (const result of results) {
     if (result.status === "rejected") console.error("room call failed", result.reason);
   }
@@ -39,8 +45,19 @@ export const refreshRooms = async (db: D1Database, ids: string[]) =>
   callRooms(await withRooms(db, ids), (room) => room.actions.refresh());
 
 /** リンクの書き換えで名前も変わったページの部屋を、誰も開いていなくても動かし、リンク元の書き換えを続ける */
-export const settleRooms = (ids: string[], projectId: string) =>
-  callRooms(ids, (room) => room.actions.settle(projectId));
+const settleRooms = (pages: RenamedPage[]) =>
+  callRooms(
+    pages.map(({ id }) => id),
+    (room, i) => room.actions.settle(pages[i]!.projectId),
+  );
+
+/** リンク元を書き換えたことを知らせる */
+export const notifyRelinked =
+  (db: D1Database): OnRelink =>
+  async (ids, renamed) => {
+    await refreshRooms(db, ids);
+    await settleRooms(renamed);
+  };
 
 /** ページを消したことを知らせ、部屋に残っている内容も消す */
 export const removeRooms = (ids: string[]) => callRooms(ids, (room) => room.actions.remove());
