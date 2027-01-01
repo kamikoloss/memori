@@ -129,3 +129,47 @@ test("IME の変換中は DOM を組み替えず、確定後に装飾する", as
   await page.keyboard.press("ArrowDown");
   await expect(line(page, 1)).toHaveText(" 太字 と日本語");
 });
+
+test("日本語の行だけ両端をそろえ、字下げとカーソルの位置はずれない", async ({ page }) => {
+  const ja = "朝の川沿いを歩いていると、橋の下で鴨が二羽、流れに逆らわずに浮かんでいた。".repeat(3);
+  const title = unique("両端");
+  await createPage(
+    page.request,
+    `${title}\n ${ja}\n見出し [名前 https://example.com/${"path/".repeat(30)}]\n${"Only English words. ".repeat(9)}\ncode:a\n ${ja}`,
+  );
+  await page.goto(pagePath(title));
+  await expect(line(page, 5)).toBeVisible();
+  const align = (n: number) => line(page, n).evaluate((el) => getComputedStyle(el).textAlign);
+  expect(await Promise.all([1, 2, 3, 5].map(align))).toEqual(["justify", "justify", "start", "start"]);
+
+  /** 行の中の、文字だけでできた部分の n 文字目の位置 */
+  const charBox = (n: number) =>
+    line(page, 1).evaluate((el, n) => {
+      const text = [...el.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.setStart(text, n);
+      range.setEnd(text, n + 1);
+      const { left, right, top, height } = range.getBoundingClientRect();
+      return { left, right, top, height };
+    }, n);
+  const first = await charBox(0);
+  let n = 1;
+  while ((await charBox(n)).top === first.top) n++;
+  const edge = await line(page, 1).evaluate((el) => el.getBoundingClientRect().right);
+  expect((await charBox(n - 1)).right).toBeCloseTo(edge, 0);
+  expect((await charBox(n)).left).toBeCloseTo(first.left, 0);
+
+  const target = await charBox(n - 5);
+  await page.mouse.click(target.left + 2, target.top + target.height / 2);
+  expect(await page.evaluate(() => getSelection()!.focusOffset)).toBe(n - 5);
+
+  // カーソルのある行で URL がそのまま見えても、手前の文字が間延びしない
+  await line(page, 2).click({ position: { x: 5, y: 10 } });
+  const heading = await line(page, 2).evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild!, 0);
+    range.setEnd(el.firstChild!, 3);
+    return range.getBoundingClientRect().width;
+  });
+  expect(heading).toBeLessThan(60);
+});
