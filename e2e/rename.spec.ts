@@ -1,11 +1,10 @@
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import {
-  addAuthenticator,
   createPage,
   fetchText,
   line,
   pagePath,
-  signUp,
+  signIn,
   test,
   unique,
 } from "./helpers";
@@ -122,8 +121,7 @@ test("書き換えの対象と、一覧の順番", async ({ page, browser }) => 
 
   await test.step("ほかの人のページは変えない", async () => {
     const other = await (await browser.newContext()).newPage();
-    await addAuthenticator(other);
-    await signUp(other);
+    await signIn(other);
     const shared = unique("共通");
     await createPage(other.request, `${b}\n[${shared}]`);
     const mine = await createPage(request, shared);

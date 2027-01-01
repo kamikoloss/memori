@@ -11,5 +11,5 @@ export default defineConfig({
     // 単体テストは Worker を起動しない
     !process.env.VITEST && cloudflare(statePath ? { persistState: { path: statePath } } : {}),
   ],
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["{src,worker}/**/*.test.ts"] },
 });

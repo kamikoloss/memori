@@ -20,36 +20,14 @@ export async function fetchText(page: Page, title: string): Promise<string | und
 
 export const line = (page: Page, n: number) => page.locator(".cm-line").nth(n);
 
-/** 指紋認証などの代わりに自動で応答する、仮想のパスキー */
-export async function addAuthenticator(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-  return { cdp, authenticatorId };
+/** 新しい人としてログイン済みにする。手元の Worker は、この Cookie の人として扱う */
+export async function signIn(page: Page) {
+  const userId = `${randomUUID()}@example.com`;
+  await page.context().addCookies([{ name: "dev_user", value: userId, domain: "localhost", path: "/" }]);
+  return userId;
 }
 
-export async function signUp(page: Page, name = unique("人")) {
-  await page.goto("/");
-  await page.getByLabel("はじめて使う").fill(name);
-  await page.getByRole("button", { name: "登録する" }).click();
-  await expect(page.getByRole("link", { name })).toBeVisible();
-  return name;
-}
-
-/** page が、新しく登録した人としてログイン済みになっている test */
-export const test = base.extend({
-  page: async ({ page }, use) => {
-    await addAuthenticator(page);
-    await signUp(page);
-    await use(page);
-  },
+/** page が、新しい人としてログイン済みになっている test */
+export const test = base.extend<{ userId: string }>({
+  userId: [async ({ page }, use) => use(await signIn(page)), { auto: true }],
 });

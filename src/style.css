@@ -126,40 +126,6 @@ section h2 {
 .conflict button {
   margin-right: 8px;
 }
-nav {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  font-size: 13px;
-}
-nav a:first-child {
-  color: var(--muted);
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-nav .button {
-  flex-shrink: 0;
-}
-.sign-in {
-  max-width: 440px;
-  padding-top: 12vh;
-}
-.sign-in form {
-  margin: 32px 0;
-}
-.sign-in label,
-.sign-in .label {
-  display: block;
-  margin: 0 0 8px;
-  font-weight: 700;
-}
-.row {
-  display: flex;
-  gap: 8px;
-}
 input {
   flex: 1;
   min-width: 0;
@@ -176,21 +142,9 @@ input {
   max-width: 360px;
   margin-bottom: 20px;
 }
-button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
-}
 button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.hint {
-  color: var(--muted);
-  font-size: 13px;
-}
-.error {
-  color: light-dark(#b3261e, #f2b8b5);
 }
 .expired {
   display: flex;
