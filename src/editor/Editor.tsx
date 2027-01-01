@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { notationKeymap } from "./commands";
 import { linkInput } from "./completion";
 import { notation } from "./decorations";
+import { linkShortcut } from "./link";
 import "./editor.css";
 
 interface Props {
@@ -36,6 +37,7 @@ export function Editor({ initialText, onChange, onTitleEditing, onOpenPage, getT
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
+          linkShortcut(),
           // 補完の Enter を改行より優先させるため、この順に並べる
           linkInput(() => handlers.current.getTitles()),
           keymap.of([...notationKeymap, ...historyKeymap, ...defaultKeymap]),

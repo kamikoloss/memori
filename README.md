@@ -60,6 +60,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/project.ts` プロジェクト名の決まり
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
+  - `link.ts` Ctrl+K(Mac は ⌘K)と、スマホの [ ] ボタンでリンクを作る
 - `src/pages/` 一覧とページの画面
   - `NotationHelp.tsx` プロジェクトの一覧の下に出す、記法のヘルプ。記法を変えたらここも直す
   - `saver.ts` 自動保存。まとめ送り、再試行、競合の検出
