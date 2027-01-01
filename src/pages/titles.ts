@@ -16,4 +16,8 @@ export function addTitles(added: string[]) {
   for (const title of added) titles.set(titleKey(title), title);
 }
 
+export function removeTitle(title: string) {
+  titles.delete(titleKey(title));
+}
+
 export const getTitles = () => [...titles.values()];

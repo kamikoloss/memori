@@ -6,7 +6,7 @@ import { extractLinks, titleOf } from "../syntax";
 import type { Page, PageResponse, Related } from "../types";
 import { Cards } from "./Cards";
 import { PageSaver, type SaveStatus } from "./saver";
-import { addTitles, getTitles, loadTitles } from "./titles";
+import { addTitles, getTitles, loadTitles, removeTitle } from "./titles";
 
 const NO_RELATED: Related = { direct: [], hops: [] };
 
@@ -16,6 +16,7 @@ const newPage = (text: string): Page => ({
   text,
   version: 0,
   updatedAt: 0,
+  linksSettled: true,
 });
 
 interface Props {
@@ -112,6 +113,8 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
         const title = titleOf(text);
         setExists(true);
         if (result.related) setRelated(result.related);
+        // 変更前のタイトルを補完の候補に残さない
+        if (title !== savedTitle.current) removeTitle(savedTitle.current);
         addTitles([...extractLinks(text.split("\n")), title]);
         savedTitle.current = title;
         document.title = `${title} - memori`;
@@ -190,7 +193,8 @@ function PageEditor({ page, related: initialRelated, initialText, onReload }: Ed
       )}
       <Editor
         initialText={initialText}
-        onChange={(text) => saverRef.current?.change(text)}
+        onChange={(text, titleEditing) => saverRef.current?.change(text, titleEditing)}
+        onTitleEditing={(titleEditing) => saverRef.current?.setTitleEditing(titleEditing)}
         onOpenPage={(title, newTab) => {
           if (newTab) window.open(pagePath(title), "_blank");
           else void navigate(pagePath(title));
