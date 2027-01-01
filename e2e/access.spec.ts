@@ -76,12 +76,12 @@ test("ログインの期限が切れても、書きかけを失わずに続け�
     expect(route.request().headers()["x-requested-with"]).toBe("XMLHttpRequest");
     return route.fulfill({ status: 401, body: "" });
   });
-  setOnline(false);
+  await setOnline(false);
   await page.keyboard.type("書きかけ");
   const notice = page.getByRole("alert");
   await expect(notice.getByRole("link")).toHaveAttribute("target", "_blank");
   await page.unroute("**/api/**");
-  setOnline(true);
+  await setOnline(true);
   await expect.poll(() => fetchText(page, title), { timeout: 10_000 }).toBe(`${title}\n書きかけ`);
   await expect(notice).toHaveCount(0);
 });
