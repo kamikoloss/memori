@@ -1,8 +1,11 @@
 .editor {
   --step: 1.5em;
+  --caret-room: 6px;
 }
 .editor .cm-editor {
   outline: none;
+  /* 横幅いっぱいの画像でも、両端の太いカーソルが切れないようにする */
+  margin: 0 calc(var(--caret-room) * -1);
 }
 .editor .cm-scroller {
   font-family: inherit;
@@ -10,7 +13,7 @@
 }
 .editor .cm-content {
   min-height: 60vh;
-  padding: 0;
+  padding: 0 var(--caret-room);
   caret-color: var(--accent);
 }
 
@@ -149,6 +152,21 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 画像と動画の前後にあるカーソル。影で描くので、行の大きさは変わらない */
+.cm-editor:not([data-composing]) .cm-caret-before {
+  box-shadow:
+    -2px 0 var(--bg),
+    -6px 0 var(--accent);
+}
+.cm-editor:not([data-composing]) .cm-caret-after {
+  box-shadow:
+    2px 0 var(--bg),
+    6px 0 var(--accent);
+}
+.cm-editor:not([data-composing]) .cm-line:has(.cm-caret-before, .cm-caret-after) {
+  caret-color: transparent;
 }
 
 .cm-uploading {
