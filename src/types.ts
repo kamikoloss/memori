@@ -28,6 +28,8 @@ export interface PageCard {
   id: string;
   title: string;
   excerpt: string;
+  /** 本文の最初の画像の URL */
+  image: string | null;
   updatedAt: number;
 }
 

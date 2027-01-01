@@ -1,6 +1,7 @@
 import { withoutImages } from "../src/image.ts";
 import { MAX_INDEXED_LENGTH, toIndex, toMatch } from "../src/search.ts";
 import type { PageCard, SearchResponse } from "../src/types.ts";
+import { CARD } from "./pages.ts";
 
 const MAX_RESULTS = 60;
 const MAX_INDEXED_PAGES = 50;
@@ -79,7 +80,7 @@ export async function searchPages(
   // 索引の project_id でほかのプロジェクトの分を読まずに済ませ、pages の project_id で確実に絞る
   const { results } = await db
     .prepare(
-      `SELECT p.id, p.title, p.excerpt, p.updated_at AS updatedAt
+      `SELECT ${CARD}
        FROM page_search
        JOIN page_search_state s ON s.id = page_search.rowid
        JOIN pages p ON p.id = s.page_id

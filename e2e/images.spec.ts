@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page } from "@playwright/test";
-import { api, createPage, fetchText, line, pagePath, signIn, test } from "./helpers";
+import { api, createPage, fetchText, line, pagePath, projectPath, signIn, test } from "./helpers";
 
 /** 1x1 の PNG */
 const PNG =
@@ -113,6 +113,39 @@ test("選んだ画像を末尾に追加し、使えないものは理由を出�
   await expect
     .poll(() => fetchText(page, "写真"))
     .toMatch(new RegExp(`^写真\n本文\n${PATH}\n${PATH}$`));
+});
+
+test("一覧、関連ページ、検索結果のカードに画像を出し、消えた画像なら抜粋を出す", async ({ page }) => {
+  const headers = { "Content-Type": "image/png" };
+  const res = await page.request.post(api("/images"), { headers, data: file().buffer });
+  const { path } = await res.json();
+  await createPage(page.request, `写真\n説明文 [元のページ]\n[${path}]`);
+  await createPage(page.request, `消えた写真\n残った説明\n[${path.replace(/.{5}\.png$/, "00000.png")}]`);
+  await createPage(page.request, "元のページ\n");
+
+  const card = page.locator(".card", { hasText: /^写真/ });
+  for (const url of ["", `?q=${encodeURIComponent("説明文")}`, null]) {
+    await page.goto(url === null ? pagePath("元のページ") : projectPath() + url);
+    await expect
+      .poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(1);
+    await expect(card).toHaveText("写真");
+  }
+
+  await page.goto(projectPath());
+  const gone = page.locator(".card", { hasText: "消えた写真" });
+  await expect(gone).toContainText("残った説明");
+  await expect(gone.locator("img")).toHaveCount(0);
+
+  // 本文から画像を消したら、カードも抜粋に戻る
+  await page.goto(pagePath("写真"));
+  await line(page, 2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => fetchText(page, "写真")).not.toContain(path);
+  await page.goto(projectPath());
+  await expect(card).toContainText("説明文");
 });
 
 test("アップロードに失敗したら知らせ、本文は変えない", async ({ page }) => {
