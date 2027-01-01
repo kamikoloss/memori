@@ -41,9 +41,11 @@ html {
 header {
   display: grid;
   /* 入力欄が無い画面でも高さを変えない */
-  grid-template: 36px / minmax(0, 1fr) minmax(0, 360px) auto;
+  grid-template: 32px / minmax(0, 1fr) minmax(0, 300px) auto;
   align-items: center;
-  gap: 8px 20px;
+  gap: 8px 16px;
+  padding-block: 10px;
+  font-size: 14px;
   border-bottom: 1px solid var(--line);
 }
 .logo {
@@ -179,16 +181,28 @@ section h2 {
 input {
   flex: 1;
   min-width: 0;
-  padding: 8px 10px;
+  /* ボタンと同じ高さにする */
+  padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
   color: inherit;
   font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+}
+@media (pointer: coarse) {
+  /* iPhone の Safari は、16px より小さい入力欄をタップすると画面を拡大する */
+  input {
+    font-size: 16px;
+  }
+  input::placeholder {
+    font-size: 13px;
+  }
 }
 .page-box {
   display: flex;
-  height: 36px;
+  height: 32px;
 }
 .page-box input {
   padding-block: 0;
@@ -198,6 +212,7 @@ input {
   display: flex;
   align-items: center;
   margin-left: -1px;
+  padding-inline: 10px;
   border-radius: 0 6px 6px 0;
   background: var(--surface);
 }
@@ -273,8 +288,8 @@ header .button {
   display: flex;
   justify-self: end;
   /* 押せる範囲は広く、絵の右端は本文の端にそろえる */
-  margin-right: -8px;
-  padding: 8px;
+  margin-right: -7px;
+  padding: 7px;
   color: var(--muted);
 }
 .settings:hover {
@@ -282,7 +297,7 @@ header .button {
 }
 @media (max-width: 640px) {
   header {
-    grid-template: 36px 36px / minmax(0, 1fr) auto;
+    grid-template: 32px 32px / minmax(0, 1fr) auto;
   }
   .page-box {
     grid-area: 2 / 1 / auto / -1;
