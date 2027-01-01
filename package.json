@@ -6,12 +6,12 @@
   "scripts": {
     "predev": "npm run db:local",
     "dev": "vite",
-    "typecheck": "cf workers types && tsc && tsc -p tsconfig.worker.json",
+    "typecheck": "void prepare && tsc && tsc -p tsconfig.worker.json",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "db:local": "cf d1 migrations apply 81bda680-da01-42a0-8161-c21a25c86f32 --local",
+    "db:local": "cf d1 migrations apply 81bda680-da01-42a0-8161-c21a25c86f32 --local --persist-to .cloudflare/state",
     "db:remote": "cf d1 migrations apply 81bda680-da01-42a0-8161-c21a25c86f32",
     "deploy": "npm run db:remote && cf deploy --prebuilt"
   },
@@ -22,10 +22,12 @@
     "@codemirror/view": "^6.44.5",
     "hono": "^5.0.8",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "void": "^1.22.0",
+    "y-codemirror.next": "^0.3.6",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -35,5 +37,8 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24.22"
   }
 }

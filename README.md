@@ -4,14 +4,14 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 
 ## 技術スタック
 
-### 使っているもの
-
 | 領域 | 技術 | 役割 |
 |---|---|---|
 | 言語 | TypeScript | 記法パーサーなどをブラウザと Worker で共有する |
 | 画面 | React + Vite | 一覧やページの画面。ルーティングは `src/router.ts` に自前で持つ |
 | エディター | CodeMirror 6 | カーソルのある行だけ記法を見せる編集画面 |
+| 土台 | Void | Vite のプラグイン。Worker のビルド、ルーティング、WebSocket の部屋を受け持つ |
 | API | Cloudflare Workers + Hono | `/api/*`。静的ファイルも同じ Worker から配信する |
+| 同時編集 | Durable Objects + Yjs | 同じページを開いている画面を WebSocket でつなぎ、編集を混ぜる |
 | DB | Cloudflare D1(SQLite) | ページ本文とリンク。ORM は使わず SQL を直接書く |
 | 全文検索 | D1 の FTS5 | 日本語は2文字ずつに分けて索引に入れる |
 | 画像 | Cloudflare R2 | アップロードした画像。バケットは公開せず、Worker を通して配信する |
@@ -19,13 +19,9 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 | テスト | Vitest / Playwright | 単体テスト / 実際の Worker と D1 を動かすブラウザテスト |
 | 開発・デプロイ | cf CLI + Workers Builds | `main` への push で自動デプロイ |
 
-### 入れる予定のもの
-
-| 領域 | 技術 |
-|---|---|
-| 同時編集 | Durable Objects + Yjs |
-
 ## 動かす
+
+Node.js は 24.22 以上が要る。
 
 ```bash
 npm install
@@ -43,7 +39,10 @@ npm run dev
 ## デプロイ
 
 `main` に push すると、Cloudflare Workers Builds が単体テスト、ビルド、DB のマイグレーション、デプロイを順に行う。途中で失敗したら反映されない。
-Worker の設定は `cloudflare.config.ts`、ビルドコマンドは Cloudflare のダッシュボード側(Settings > Builds)にある。
+Worker の設定は `void.config.ts`、ビルドコマンドは Cloudflare のダッシュボード側(Settings > Builds)にある。
+
+- `void.lock.json` は `void.config.ts` などからビルド時に作られる。Durable Object の変更の履歴も入るので、変わったら一緒にコミットする
+- `void deploy` は使わない。デプロイ後の確認が Cloudflare Access に止められるため、Void にはビルドまでを任せ、`cf deploy` で反映する
 
 ## 使える人
 
@@ -51,6 +50,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 
 - Worker は、Access が付けるトークンの署名を毎回確かめ、メールアドレスを `projects.user_id` に使う。同じ人のメールアドレスが変わると、前のプロジェクトは見えなくなる
 - Access のチーム名やアプリを変えたら、`worker/access.ts` の `ISSUER` と `AUDIENCE` も変える。合っていないと誰も使えない
+- Access アプリの対象は、本番をホスト名で、プレビューをホスト名(`*-memori`)と Worker のプレビュー(`preview_worker`)で指定する。本番も Worker 単位にすると、WebSocket がつながらない。独自ドメインなど、URL を増やすときは先にここへ足す。足さないと、ログイン画面が出ずに 401 になる
 - 手元(`localhost`)では Access を通らず、`dev@localhost` という人として扱う。Cookie の `dev_user` で別の人に切り替えられる
 
 ## 構成
@@ -59,6 +59,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/search.ts` 全文検索のための文字列の分割と、検索式の組み立て
 - `src/project.ts` プロジェクト名の決まり
 - `src/image.ts` アップロードした画像の種類、大きさ、URL の決まり
+- `src/ytext.ts` `src/live.ts` 同時編集の文書の扱いと、WebSocket でやりとりするメッセージ
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
   - `link.ts` Ctrl+K(Mac は ⌘K)と、スマホの [ ] ボタンでリンクを作る
@@ -66,9 +67,12 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - `src/PageBox.tsx` ヘッダーの入力欄。検索と、新しいページのタイトルの入力を兼ねる
 - `src/pages/` 一覧とページの画面
   - `NotationHelp.tsx` 記法のヘルプ(`/?help`)。プロジェクトの一覧のボタンから開く。記法を変えたらここも直す
+  - `session.ts` 開いているページを、ほかの画面と同じ内容に保つ。つながっていない間の編集も、ここで持っておく
   - `ImageList.tsx` 画像の管理(`/?images`)。プロジェクトの一覧のボタンから開く
-  - `saver.ts` 自動保存。まとめ送り、再試行、競合の検出
 - `worker/` API
+  - `routes/` Void が URL に対応させるファイル。`api/[...path].ts` は `index.ts` の Hono アプリに渡すだけで、`api/live/` が WebSocket の入り口
+  - `room.ts` 1つのページを開いている画面の集まり。更新を配り、DB に保存し、DB の変更を取り込む
+  - `rooms.ts` ページやプロジェクトの変更を、部屋に知らせる
   - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる
   - `projects.ts` プロジェクトの一覧、作成、名前の変更、削除。URL のプロジェクトを使ってよい人か確かめる
   - `pages.ts` ページの読み書き。必ず URL のプロジェクトのものに絞る。タイトルを打ち終えたら、リンク元も書き換える
@@ -83,6 +87,15 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - 名前の変更と削除は、プロジェクトの「設定」から行う。名前を変えると、前の名前の URL は開けなくなる。削除すると中のページと画像もすべて消える
 - 今は作った本人だけが使える。共有を作るときは、`worker/projects.ts` の `requireProject`、`canUseProject`、`listProjects` の条件を広げる
 - プロジェクトができる前の `/p/ページ名` は、最初のプロジェクトのページとして開く
+
+## 同時編集
+
+- ページごとに部屋(Durable Object)が1つあり、同じページを開いている画面がすべてつながる。編集はすぐほかの画面に届き、同時に編集しても両方残る
+- 正しい内容は D1 にある。部屋は、入力が1秒止まったら D1 に保存する。一覧、検索、リンクは D1 だけを見る
+- つながっていない間も編集を続けられ、つながったときに混ざる。ただし、画面を閉じると、送れていない編集は消える
+- D1 の本文を部屋を通さずに書き換えたら、`worker/rooms.ts` の `refreshRooms` で知らせる。`PUT /api/projects/:project/pages/:id` とリンクの書き換えはそうしている
+- つなぐときに、ログインしている人、ページの持ち主、接続元のサイトを確かめる
+- ページやプロジェクトを削除すると、開いている画面は編集できなくなり、書きかけをコピーできる。プロジェクトの名前を変えると、新しい URL に移る
 
 ## 画像
 
@@ -111,6 +124,6 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
 - [x] プロジェクト
 - [x] プロジェクトの名前の変更、削除
 - [ ] プロジェクトの共有
-- [ ] 同時編集
+- [x] 同時編集
 - [x] 画像のアップロード
 - [ ] Scrapbox の JSON インポート、公開ページ

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
+import { type APIRequestContext, test as base, type BrowserContext, expect, type Page } from "@playwright/test";
 
 /** テスト同士がぶつからないよう、タイトルに付ける目印 */
 export const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
@@ -37,6 +37,29 @@ export async function fetchText(
 }
 
 export const line = (page: Page, n: number) => page.locator(".cm-line").nth(n);
+
+/** 新しい WebSocket もつながらなくして、今あるものも切る */
+export async function breakable(context: BrowserContext) {
+  let online = true;
+  const open = new Set<() => void>();
+  await context.routeWebSocket("**/api/live/**", (ws) => {
+    if (!online) {
+      void ws.close({ code: 1012 });
+      return;
+    }
+    const server = ws.connectToServer();
+    const close = () => {
+      void ws.close({ code: 1012 });
+      void server.close();
+    };
+    open.add(close);
+  });
+  return (next: boolean) => {
+    online = next;
+    if (!next) for (const close of open) close();
+    open.clear();
+  };
+}
 
 /** 新しい人としてログイン済みにする。手元の Worker は、この Cookie の人として扱う */
 export async function signIn(page: Page) {

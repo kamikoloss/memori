@@ -1,15 +1,15 @@
-import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { voidPlugin } from "void";
 
-// テストが開発用のローカル DB を触らないよう、保存先を変えられるようにする
-const statePath = process.env.MEMORI_STATE;
+// npm run db:local と同じ場所。テストが開発用のローカル DB を触らないよう、変えられるようにする
+const persistTo = process.env.MEMORI_STATE ?? ".cloudflare/state";
 
 export default defineConfig({
   plugins: [
     react(),
     // 単体テストは Worker を起動しない
-    !process.env.VITEST && cloudflare(statePath ? { persistState: { path: statePath } } : {}),
+    !process.env.VITEST && voidPlugin({ persistTo }),
   ],
   test: { include: ["{src,worker}/**/*.test.ts"] },
 });
