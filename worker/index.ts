@@ -3,9 +3,9 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { normalizeProjectName, projectNameError } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
-import type { ProjectInfo, SaveRequest } from "../src/types.ts";
+import type { ProjectImages, ProjectInfo, SaveRequest } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
-import { getImage, saveImage } from "./images.ts";
+import { deleteSelectedImages, getImage, listImages, saveImage } from "./images.ts";
 import {
   deletePage,
   getPageByTitle,
@@ -19,6 +19,7 @@ import {
   countPages,
   createProject,
   deleteProject,
+  listProjectIds,
   listProjects,
   type ProjectEnv,
   renameProject,
@@ -121,6 +122,22 @@ project.post("/images", async (c) =>
 );
 app.route("/projects/:project", project);
 
+app.get("/images", async (c) => {
+  const projects = await listProjectIds(c.env.DB, c.get("userId"));
+  const list = await Promise.all(
+    projects.map(async ({ id, name }) => ({
+      project: name,
+      images: await listImages(c.env.IMAGES, id),
+    })),
+  );
+  return c.json<ProjectImages[]>(list.filter(({ images }) => images.length));
+});
+app.post("/images/delete", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { paths?: unknown } | null;
+  const projects = await listProjectIds(c.env.DB, c.get("userId"));
+  await deleteSelectedImages(c.env.IMAGES, new Set(projects.map((p) => p.id)), body?.paths);
+  return c.body(null, 204);
+});
 app.get("/images/:projectId/:file", async (c) => {
   const { projectId, file } = c.req.param();
   const allowed = await canUseProject(c.env.DB, c.get("userId"), projectId);

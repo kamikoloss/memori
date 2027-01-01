@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { Link } from "../Link";
 import { normalizeProjectName, projectNameError } from "../project";
-import { HELP_PATH, navigate, projectPath } from "../router";
+import { HELP_PATH, IMAGES_PATH, navigate, projectPath } from "../router";
 import type { Project } from "../types";
 
 interface Props {
@@ -64,9 +64,14 @@ export function ProjectList({ projects, onCreate }: Props) {
         </div>
         {error && <p role="alert">{error}</p>}
       </form>
-      <Link href={HELP_PATH} className="button">
-        記法のヘルプ
-      </Link>
+      <div className="menu">
+        <Link href={HELP_PATH} className="button">
+          記法のヘルプ
+        </Link>
+        <Link href={IMAGES_PATH} className="button">
+          画像の管理
+        </Link>
+      </div>
     </main>
   );
 }

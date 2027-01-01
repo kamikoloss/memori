@@ -10,11 +10,13 @@ const EXTENSIONS: Record<string, string> = {
 };
 export const IMAGE_TYPES = Object.keys(EXTENSIONS);
 export const MAX_IMAGE_MB = 20;
+/** まとめて消すときに、1回の API で送れる枚数。R2 が1回に消せる数に合わせている */
+export const MAX_DELETE_IMAGES = 1000;
 
 const FILE = `[0-9a-f]{32}\\.(?:${Object.values(EXTENSIONS).join("|")})`;
 const FILE_RE = new RegExp(`^${FILE}$`);
 const PATH = `/api/images/[0-9a-f-]{32,36}/${FILE}`;
-const PATH_RE = new RegExp(`^${PATH}$`);
+const PARTS_RE = new RegExp(`^/api/images/([0-9a-f-]{32,36})/(${FILE})$`);
 const NOTATION_RE = new RegExp(`\\[${PATH}\\]`, "g");
 
 /** 受け付けない画像なら、その理由を返す */
@@ -36,7 +38,12 @@ export function imageTypeOf(file: string): string | null {
 }
 
 export const imagePath = (projectId: string, file: string) => `/api/images/${projectId}/${file}`;
-export const isImagePath = (text: string) => PATH_RE.test(text);
+/** imagePath の逆。画像の URL でなければ null */
+export function parseImagePath(path: string): { projectId: string; file: string } | null {
+  const [, projectId, file] = PARTS_RE.exec(path) ?? [];
+  return projectId && file ? { projectId, file } : null;
+}
+export const isImagePath = (text: string) => parseImagePath(text) !== null;
 
 /** 検索の索引に、画像の URL を入れないために使う */
 export const withoutImages = (text: string) => text.replace(NOTATION_RE, " ");

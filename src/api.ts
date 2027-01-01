@@ -2,6 +2,7 @@ import type {
   PageListResponse,
   PageResponse,
   Project,
+  ProjectImages,
   ProjectInfo,
   SaveRequest,
   SaveResponse,
@@ -56,6 +57,9 @@ export const api = {
   renameProject: (project: string, name: string) =>
     request<Project>(inProject(project, ""), json("PATCH", { name })),
   deleteProject: (project: string) => request<void>(inProject(project, ""), { method: "DELETE" }),
+
+  listImages: () => request<ProjectImages[]>("/images"),
+  deleteImages: (paths: string[]) => request<void>("/images/delete", json("POST", { paths })),
 
   listPages: (project: string, cursor?: string | null) =>
     request<PageListResponse>(

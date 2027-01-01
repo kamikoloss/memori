@@ -15,6 +15,18 @@ export async function listProjects(db: D1Database, userId: string): Promise<Proj
   return results;
 }
 
+/** 画像のように、プロジェクトをまたいで扱うときに使う */
+export async function listProjectIds(
+  db: D1Database,
+  userId: string,
+): Promise<{ id: string; name: string }[]> {
+  const { results } = await db
+    .prepare("SELECT id, name FROM projects WHERE user_id = ?1 ORDER BY created_at, id")
+    .bind(userId)
+    .all<{ id: string; name: string }>();
+  return results;
+}
+
 /** 同じ名前がすでに使われていたら null を返す */
 export async function createProject(
   db: D1Database,
