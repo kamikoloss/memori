@@ -63,6 +63,8 @@ button,
   color: inherit;
   font: inherit;
   font-size: 13px;
+  /* 文字の種類で高さが変わらないようにする */
+  line-height: 18px;
   text-decoration: none;
   cursor: pointer;
 }
@@ -83,7 +85,8 @@ section,
   padding-top: 0;
   border-top: 0;
 }
-section h2 {
+section h2,
+.form h2 {
   margin: 0 0 12px;
   color: var(--muted);
   font-size: 14px;
@@ -141,6 +144,8 @@ section h2 {
 }
 .page-footer {
   display: flex;
+  /* 長い知らせは、ボタンの上の行に出す */
+  flex-wrap: wrap-reverse;
   align-items: center;
   gap: 8px;
   position: sticky;
@@ -154,7 +159,7 @@ section h2 {
   font-size: 13px;
 }
 .page-footer div {
-  flex: 1;
+  flex: 1 1 auto;
 }
 .page-footer p {
   margin: 0;
@@ -248,6 +253,10 @@ header .button {
 }
 .projects a:hover {
   border-color: var(--accent);
+}
+.form p {
+  margin: 12px 0;
+  font-size: 14px;
 }
 .form label {
   display: block;
