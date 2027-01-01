@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, onSessionExpired } from "./api";
 import { Link } from "./Link";
 import { PageBox } from "./PageBox";
+import { ImageList } from "./pages/ImageList";
 import { NotationHelp } from "./pages/NotationHelp";
 import { PageList } from "./pages/PageList";
 import { PageView } from "./pages/PageView";
@@ -10,6 +11,7 @@ import { ProjectSettings } from "./pages/ProjectSettings";
 import { projectKey } from "./project";
 import {
   HELP_PATH,
+  IMAGES_PATH,
   pagePath,
   parsePath,
   projectPath,
@@ -125,6 +127,8 @@ export function App() {
           </p>
         ) : path === HELP_PATH ? (
           <NotationHelp />
+        ) : path === IMAGES_PATH ? (
+          <ImageList key={visit} />
         ) : (
           <ProjectList
             key={visit}
