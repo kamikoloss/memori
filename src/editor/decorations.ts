@@ -79,16 +79,14 @@ function decorateInline(nodes: InlineNode[], raw: boolean, out: Range<Decoration
         syntax(n.innerTo, n.to);
         break;
       }
-      case "link":
-      case "tag": {
+      case "link": {
         // 編集中の行ではクリックをカーソル移動に使うので、data 属性を付けない
         const attributes = raw ? undefined : { "data-page": n.title };
-        const pad = n.type === "link" ? 1 : 0;
-        syntax(n.from, n.from + pad);
+        syntax(n.from, n.from + 1);
         out.push(
-          Decoration.mark({ class: "cm-page-link", attributes }).range(n.from + pad, n.to - pad),
+          Decoration.mark({ class: "cm-page-link", attributes }).range(n.from + 1, n.to - 1),
         );
-        syntax(n.to - pad, n.to);
+        syntax(n.to - 1, n.to);
         break;
       }
       case "url": {

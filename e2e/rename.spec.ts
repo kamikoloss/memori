@@ -24,7 +24,7 @@ const fetchPage = async (page: Page, title: string) =>
 test("タイトルを打ち終えたら、リンク元のリンクだけが一度で書き換わる", async ({ page }) => {
   const [old, from] = [unique("旧"), unique("元")];
   await createPage(page.request, `${old}\n本文`);
-  const body = (title: string) => `${from}\n${old} [${title}] #${title}\ncode:x\n [${old}]`;
+  const body = (title: string) => `${from}\n${old} [${title}] #${old}\ncode:x\n [${old}]`;
   await createPage(page.request, body(old));
   await page.goto(pagePath(old));
   const related = page.getByRole("region", { name: "関連ページ" });

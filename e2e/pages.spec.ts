@@ -53,7 +53,7 @@ test("同じリンクを持つページが 2 hop リンクに出て、編集に�
   const hop = page.getByRole("region", { name: `「${topic}」でつながるページ` });
   await expect(hop).toHaveCount(0);
   await line(page, 1).click();
-  await page.keyboard.type(`#${topic.toUpperCase()}`);
+  await page.keyboard.type(`[${topic.toUpperCase()}`);
   await expect(page.getByRole("region", { name: /でつながるページ/ })).toContainText(b);
 });
 

@@ -24,10 +24,6 @@ export interface LinkNode extends Range {
   type: "link";
   title: string;
 }
-export interface TagNode extends Range {
-  type: "tag";
-  title: string;
-}
 export interface UrlNode extends Range {
   type: "url";
   href: string;
@@ -41,11 +37,10 @@ export interface ImageNode extends Range {
 export interface CodeNode extends Range {
   type: "code";
 }
-export type InlineNode = DecoNode | LinkNode | TagNode | UrlNode | ImageNode | CodeNode;
+export type InlineNode = DecoNode | LinkNode | UrlNode | ImageNode | CodeNode;
 
 const URL_RE = /^https?:\/\/[^\s\]]+/;
 const IMAGE_RE = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?$/i;
-const TAG_RE = /^#[^\s#[\]`]+/;
 const DECO_RE = /^([*/\-_]+)[ \u3000]+(?=\S)/;
 
 /** `open` にある `[` と対になる `]` の位置。なければ -1 */
@@ -116,11 +111,6 @@ export function parseInline(text: string, offset = 0): InlineNode[] {
       if (end > i + 1) node = { type: "code", from: offset + i, to: offset + end + 1 };
     } else if (ch === "[") {
       node = parseBracket(text, i, offset);
-    } else if (ch === "#" && (i === 0 || /\s/.test(text[i - 1]!))) {
-      const m = TAG_RE.exec(text.slice(i));
-      if (m) {
-        node = { type: "tag", from: offset + i, to: offset + i + m[0].length, title: m[0].slice(1) };
-      }
     } else if (ch === "h" && text.startsWith("http", i)) {
       const m = URL_RE.exec(text.slice(i));
       if (m) {
@@ -175,15 +165,15 @@ export function classifyLines(lines: Iterable<string>): LineInfo[] {
 
 const hasLinks = ({ kind }: LineInfo) => kind === "text" || kind === "quote";
 
-/** 1行の中のページリンクとタグを、装飾の中も含めて出現順に返す */
-function linksIn(nodes: InlineNode[]): (LinkNode | TagNode)[] {
+/** 1行の中のページリンクを、装飾の中も含めて出現順に返す */
+function linksIn(nodes: InlineNode[]): LinkNode[] {
   return nodes.flatMap((n) => {
-    if (n.type === "link" || n.type === "tag") return [n];
+    if (n.type === "link") return [n];
     return n.type === "deco" ? linksIn(n.children) : [];
   });
 }
 
-/** 文書内のページリンクとタグのタイトルを、出現順・重複なしで返す */
+/** 文書内のページリンクのタイトルを、出現順・重複なしで返す */
 export function extractLinks(lines: Iterable<string>): string[] {
   const all = [...lines];
   const infos = classifyLines(all);
@@ -202,13 +192,11 @@ export function isLinkable(title: string): boolean {
 }
 
 /**
- * from(titleKey の集合)へのリンクとタグを、to へのリンクに書き換える。
+ * from(titleKey の集合)へのリンクを、to へのリンクに書き換える。
  * 書き換えると記法が崩れる行があるときは、何も変えずに元の文書を返す。
  */
 export function renameLinks(text: string, from: ReadonlySet<string>, to: string): string {
-  const tag = `#${to}`;
-  const canTag = TAG_RE.exec(tag)?.[0] === tag;
-  const matches = (link: LinkNode | TagNode) => from.has(titleKey(link.title));
+  const matches = (link: LinkNode) => from.has(titleKey(link.title));
   const lines = text.split("\n");
   const infos = classifyLines(lines);
   for (const [i, line] of lines.entries()) {
@@ -218,7 +206,7 @@ export function renameLinks(text: string, from: ReadonlySet<string>, to: string)
     let out = "";
     let pos = 0;
     for (const link of links.filter(matches)) {
-      out += line.slice(pos, link.from) + (link.type === "tag" && canTag ? tag : `[${to}]`);
+      out += `${line.slice(pos, link.from)}[${to}]`;
       pos = link.to;
     }
     out += line.slice(pos);
@@ -246,7 +234,7 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
   let pos = from;
   for (const n of nodes) {
     out += text.slice(pos, n.from);
-    if (n.type === "link" || n.type === "tag") out += n.type === "tag" ? `#${n.title}` : n.title;
+    if (n.type === "link") out += n.title;
     else if (n.type === "url") out += text.slice(n.labelFrom, n.labelTo);
     else if (n.type === "code") out += text.slice(n.from + 1, n.to - 1);
     else if (n.type === "deco") out += plainText(text, n.children, n.innerFrom, n.innerTo);
