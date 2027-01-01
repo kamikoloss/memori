@@ -58,6 +58,16 @@ test("貼り付けた画像が表示され、保存される", async ({ page }) 
     .toMatch(new RegExp(`^写真\n本文${PATH}\n続き$`));
   await page.reload();
   await loaded(page);
+
+  // クリックすると、画像そのものを新しいタブで開く
+  const popup = page.waitForEvent("popup");
+  await page.locator("img.cm-image").click();
+  const opened = await popup;
+  await expect(opened).toHaveURL(/\/api\/images\/.+\.png$/);
+  await expect
+    .poll(() => opened.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1);
+  await expect(page.locator("img.cm-image")).toBeVisible();
 });
 
 test("文字も一緒に貼り付けられたら、文字を優先する", async ({ page }) => {

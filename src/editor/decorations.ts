@@ -32,6 +32,8 @@ class ImageWidget extends WidgetType {
     img.className = "cm-image";
     img.src = this.src;
     img.alt = this.src;
+    // クリックしたら、URL のリンクと同じように画像そのものを開く
+    img.dataset.href = this.src;
     img.referrerPolicy = "no-referrer";
     // 読み込み後に行の高さが変わるので測り直す
     img.onload = img.onerror = () => view.requestMeasure();
