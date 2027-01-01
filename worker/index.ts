@@ -5,6 +5,7 @@ import { normalizeProjectName, projectNameError } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
 import type { ProjectInfo, SaveRequest } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
+import { getImage, saveImage } from "./images.ts";
 import {
   deletePage,
   getPageByTitle,
@@ -14,6 +15,7 @@ import {
   savePage,
 } from "./pages.ts";
 import {
+  canUseProject,
   countPages,
   createProject,
   deleteProject,
@@ -62,7 +64,7 @@ function pageId(id: string): string {
 
 app.use(async (c, next) => {
   await next();
-  c.header("Cache-Control", "no-store");
+  if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
 });
 
 app.use(csrf());
@@ -88,7 +90,7 @@ project.patch("/", async (c) => {
   return c.json(renamed);
 });
 project.delete("/", async (c) => {
-  await deleteProject(c.env.DB, c.get("projectId"));
+  await deleteProject(c.env.DB, c.env.IMAGES, c.get("projectId"));
   return c.body(null, 204);
 });
 project.get("/pages", async (c) =>
@@ -114,7 +116,17 @@ project.delete("/pages/:id", async (c) => {
   await deletePage(c.env.DB, c.get("projectId"), pageId(c.req.param("id")));
   return c.body(null, 204);
 });
+project.post("/images", async (c) =>
+  c.json(await saveImage(c.env.IMAGES, c.get("projectId"), c.req.raw), 201),
+);
 app.route("/projects/:project", project);
+
+app.get("/images/:projectId/:file", async (c) => {
+  const { projectId, file } = c.req.param();
+  const allowed = await canUseProject(c.env.DB, c.get("userId"), projectId);
+  const image = allowed && (await getImage(c.env.IMAGES, projectId, file));
+  return image || c.notFound();
+});
 
 app.notFound((c) => c.json({ error: "見つかりません" }, 404));
 app.onError((e, c) => {

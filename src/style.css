@@ -110,12 +110,24 @@ section h2 {
 .page-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
   min-height: 34px;
   margin-top: 24px;
+  padding: 8px 0;
+  background: var(--bg);
   color: var(--muted);
   font-size: 13px;
+}
+.page-footer div {
+  flex: 1;
+}
+.page-footer p {
+  margin: 0;
+}
+.page-footer button {
+  flex-shrink: 0;
 }
 .conflict {
   position: sticky;

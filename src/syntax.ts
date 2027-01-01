@@ -1,3 +1,5 @@
+import { isImagePath } from "./image";
+
 /**
  * Scrapbox 風記法のパーサー。
  * エディターの装飾に使うため、すべてのノードが元テキスト上の位置を持つ。
@@ -82,7 +84,7 @@ function parseBracket(text: string, from: number, offset: number): InlineNode | 
   if (marks) return deco(from + 1 + marks[0].length, close, marks[1]!);
 
   if (!inner.trim() || inner.includes("[")) return null;
-  if (IMAGE_RE.test(inner)) return { type: "image", ...range, src: inner };
+  if (IMAGE_RE.test(inner) || isImagePath(inner)) return { type: "image", ...range, src: inner };
 
   // [https://... ラベル] / [ラベル https://...] / [https://...]
   const url = (href: string, start: number, length: number): UrlNode => {

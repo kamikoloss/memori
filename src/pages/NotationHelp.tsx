@@ -20,7 +20,11 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
       ["[ページ名]", pageLink("ページ名"), "[ を打つと候補が出ます。まだ無いページでも構いません"],
       ["https://example.com", urlLink("https://example.com")],
       ["[例のサイト https://example.com]", urlLink("例のサイト"), "URL が先でも構いません"],
-      ["[https://example.com/a.png]", "画像を表示", "png、jpg、gif、webp、svg、avif の URL"],
+      [
+        "[https://example.com/a.png]",
+        "画像を表示",
+        "png、jpg、gif、webp、svg、avif の URL。手元の画像は、ページに貼り付けるか、ドラッグするか、「画像を追加」で選びます",
+      ],
     ],
   },
   {
