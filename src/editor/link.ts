@@ -1,8 +1,8 @@
 import { startCompletion } from "@codemirror/autocomplete";
-import { type EditorState, type Extension, Prec } from "@codemirror/state";
+import { type EditorState, type Extension, Facet, Prec } from "@codemirror/state";
 import { type Command, EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { isLinkable, linkEdit } from "../syntax";
-import { linksWorkAt } from "./decorations";
+import { cellLine, linksWorkAt } from "./decorations";
 
 /** カーソルのある行に、リンクを書けるか */
 function canLink(state: EditorState): boolean {
@@ -11,7 +11,8 @@ function canLink(state: EditorState): boolean {
   if (to > line.to) return false;
   // タイトルでは、URL を囲んでもリンクにならない
   const selected = state.sliceDoc(from, to).trim();
-  if (line.number === 1 && selected && !isLinkable(selected)) return false;
+  const title = line.number === 1 && !state.facet(cellLine);
+  if (title && selected && !isLinkable(selected)) return false;
   return linksWorkAt(state, line.number);
 }
 
@@ -60,6 +61,11 @@ function toggleLinkFromButton(view: EditorView) {
   }, 60);
 }
 
+/** 表のセルのエディターで、ボタンを置く要素。中に置くと、下の帯に隠れる */
+export const overlayParent = Facet.define<HTMLElement, HTMLElement | undefined>({
+  combine: (values) => values[0],
+});
+
 /** スマホで、入力中にキーボードのすぐ上へ出すボタン。表示するかは CSS でも絞る */
 const linkButton = ViewPlugin.fromClass(
   class {
@@ -81,7 +87,7 @@ const linkButton = ViewPlugin.fromClass(
       // 押してもフォーカスと選択範囲を失わないようにする
       button.onmousedown = (e) => e.preventDefault();
       button.onclick = () => toggleLinkFromButton(view);
-      view.dom.append(button);
+      (view.state.facet(overlayParent) ?? view.dom).append(button);
       this.viewport?.addEventListener("resize", this.place);
       this.viewport?.addEventListener("scroll", this.place);
       this.place();

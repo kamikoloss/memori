@@ -145,8 +145,8 @@ export function parseInline(text: string, offset = 0): InlineNode[] {
 }
 
 export interface LineInfo {
-  kind: "title" | "text" | "quote" | "code-start" | "code";
-  /** 行頭の空白文字数(コードブロック内では、ブロック本体のインデントまで) */
+  kind: "title" | "text" | "quote" | "code-start" | "code" | "table-start" | "table";
+  /** 行頭の空白文字数(コードブロックと表の中では、ブロック本体のインデントまで) */
   indent: number;
 }
 
@@ -154,12 +154,24 @@ export function indentOf(text: string): number {
   return /^[ \t\u3000]*/.exec(text)![0].length;
 }
 
-/** 行の種類を判定する。コードブロックは前の行に依存するので、文書全体を順に見る */
+/** 表の1行目の、名前より前の部分 */
+export const TABLE_START = /^[ \t\u3000]*table:/;
+
+/** 行の種類を判定する。コードブロックと表は前の行に依存するので、文書全体を順に見る */
 export function classifyLines(lines: Iterable<string>): LineInfo[] {
   const result: LineInfo[] = [];
   let codeIndent = -1;
+  let tableIndent = -1;
   for (const text of lines) {
     const indent = indentOf(text);
+    if (tableIndent >= 0 && indent > tableIndent) {
+      // 下に行があって初めて表になる。「table:」だけの行は、ただの文字
+      const before = result.at(-1)!;
+      if (before.kind === "text") before.kind = "table-start";
+      result.push({ kind: "table", indent: tableIndent + 1 });
+      continue;
+    }
+    tableIndent = -1;
     if (result.length === 0) {
       result.push({ kind: "title", indent: 0 });
     } else if (codeIndent >= 0 && indent > codeIndent) {
@@ -171,6 +183,7 @@ export function classifyLines(lines: Iterable<string>): LineInfo[] {
         codeIndent = indent;
         result.push({ kind: "code-start", indent });
       } else {
+        if (TABLE_START.test(text)) tableIndent = indent;
         result.push({ kind: body.startsWith(">") ? "quote" : "text", indent });
       }
     }
@@ -178,8 +191,25 @@ export function classifyLines(lines: Iterable<string>): LineInfo[] {
   return result;
 }
 
-/** 1行目以外で、行内の記法が働く行か */
-const hasInline = ({ kind }: LineInfo) => kind === "text" || kind === "quote";
+/** 表の行を、タブで区切ったセルに分ける。位置は行の中のもの */
+export function cellsOf(line: string, { indent }: LineInfo): { from: number; to: number }[] {
+  let from = indent;
+  return line
+    .slice(indent)
+    .split("\t")
+    .map((cell) => {
+      const range = { from, to: from + cell.length };
+      from = range.to + 1;
+      return range;
+    });
+}
+
+/** 1行目以外の行で働く、行内の記法。表では、セルをまたぐ記法は働かない */
+function inlineOf(line: string, info: LineInfo): InlineNode[] {
+  if (info.kind === "text" || info.kind === "quote") return parseInline(line);
+  if (info.kind !== "table") return [];
+  return cellsOf(line, info).flatMap(({ from, to }) => parseInline(line.slice(from, to), from));
+}
 
 /** 1行の中のページリンクを、装飾の中も含めて出現順に返す */
 function linksIn(nodes: InlineNode[]): LinkNode[] {
@@ -196,7 +226,7 @@ export function titleLinks(line: string): LinkNode[] {
 
 function linksOf(line: string, info: LineInfo): LinkNode[] {
   if (info.kind === "title") return titleLinks(line);
-  return hasInline(info) ? linksIn(parseInline(line)) : [];
+  return linksIn(inlineOf(line, info));
 }
 
 /** 文書内のページリンクのタイトルを、出現順・重複なしで返す */
@@ -321,8 +351,7 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
 export function imageOf(text: string): string | null {
   const lines = text.split("\n");
   for (const [i, info] of classifyLines(lines).entries()) {
-    if (!hasInline(info)) continue;
-    for (const n of leavesIn(parseInline(lines[i]!))) {
+    for (const n of leavesIn(inlineOf(lines[i]!, info))) {
       if (n.type === "image") return n.src;
       if (n.type === "video") return videoThumbnail(n.id, "small");
     }
@@ -333,8 +362,17 @@ export function imageOf(text: string): string | null {
 /** 一覧に出す抜粋。2行目以降から記法を取り除いて、先頭の数行をつなげる */
 export function excerptOf(text: string, maxLines = 5, maxLength = 160): string {
   const lines: string[] = [];
-  for (const line of text.split("\n").slice(1)) {
-    const plain = plainText(line, parseInline(line), 0, line.length).trim();
+  const all = text.split("\n");
+  const plainOf = (line: string) => plainText(line, parseInline(line), 0, line.length).trim();
+  for (const [i, info] of classifyLines(all).entries()) {
+    if (i === 0) continue;
+    const line = all[i]!;
+    let plain: string;
+    if (info.kind === "table-start") plain = line.replace(TABLE_START, "").trim();
+    else if (info.kind === "table") {
+      const cells = cellsOf(line, info).map(({ from, to }) => plainOf(line.slice(from, to)));
+      plain = cells.filter(Boolean).join("  ");
+    } else plain = plainOf(line);
     if (plain) lines.push(plain);
     if (lines.length === maxLines) break;
   }

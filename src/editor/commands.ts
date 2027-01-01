@@ -1,13 +1,9 @@
-import {
-  acceptCompletion,
-  completionStatus,
-  moveCompletionSelection,
-  selectedCompletion,
-} from "@codemirror/autocomplete";
-import { moveLineDown, moveLineUp } from "@codemirror/commands";
 import { type ChangeSpec, EditorSelection, Prec } from "@codemirror/state";
 import { type Command, EditorView, type KeyBinding } from "@codemirror/view";
 import { indentOf } from "../syntax";
+import { tab } from "./completion";
+import { lineInfoAt } from "./decorations";
+import { moveLines, startTable } from "./tables";
 
 function selectedLines({ state }: EditorView) {
   const { from, to } = state.selection.main;
@@ -32,7 +28,11 @@ const indentLines: Command = (view) => {
 
 const outdentLines: Command = (view) => {
   const changes = selectedLines(view)
-    .filter((line) => indentOf(line.text) > 0)
+    .filter((line) => {
+      const { kind, indent } = lineInfoAt(view.state, line.number);
+      // 表の行だけを浅くすると、表でなくなる
+      return indentOf(line.text) > (kind === "table" && indent === 1 ? Infinity : 0);
+    })
     .map((line) => ({ from: line.from, to: line.from + 1 }));
   if (changes.length) view.dispatch({ changes, userEvent: "delete.dedent" });
   return true;
@@ -58,20 +58,13 @@ const newline: Command = (view) => {
   return true;
 };
 
-const tab: Command = (view) => {
-  if (completionStatus(view.state) === "active") {
-    return selectedCompletion(view.state)
-      ? acceptCompletion(view)
-      : moveCompletionSelection(true)(view);
-  }
-  return indentLines(view);
-};
-
 export const notationKeymap: KeyBinding[] = [
-  { key: "Enter", run: newline },
-  { key: "Tab", run: tab, shift: outdentLines },
-  { key: "Ctrl-ArrowUp", run: moveLineUp, preventDefault: true },
-  { key: "Ctrl-ArrowDown", run: moveLineDown, preventDefault: true },
+  { key: "Enter", run: (view) => startTable(view) || newline(view) },
+  { key: "Tab", run: tab(indentLines), shift: outdentLines },
+  { key: "Ctrl-ArrowUp", run: moveLines(-1), preventDefault: true },
+  { key: "Ctrl-ArrowDown", run: moveLines(1), preventDefault: true },
+  { key: "Alt-ArrowUp", run: moveLines(-1), preventDefault: true },
+  { key: "Alt-ArrowDown", run: moveLines(1), preventDefault: true },
 ];
 
 /**

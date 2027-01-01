@@ -1,4 +1,11 @@
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import {
+  type EditorState,
+  type Extension,
+  Facet,
+  type Range,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -21,9 +28,18 @@ import { imageSize, rememberSize } from "./imageSize";
 
 const refresh = StateEffect.define<null>();
 
+/** 表のセルや名前だけを編集する、1行のエディターでの行の種類。ふつうのエディターでは undefined */
+export const cellLine = Facet.define<LineInfo, LineInfo | undefined>({
+  combine: (values) => values[0],
+});
+
 const lineInfos = StateField.define<LineInfo[]>({
-  create: (state) => classifyLines(state.doc.iterLines()),
-  update: (value, tr) => (tr.docChanged ? classifyLines(tr.newDoc.iterLines()) : value),
+  create(state) {
+    const cell = state.facet(cellLine);
+    return cell ? [cell] : classifyLines(state.doc.iterLines());
+  },
+  update: (value, tr) =>
+    tr.docChanged && !tr.state.facet(cellLine) ? classifyLines(tr.newDoc.iterLines()) : value,
 });
 
 export function lineInfoAt(state: EditorState, lineNumber: number): LineInfo {
@@ -36,7 +52,7 @@ export function linksWorkAt(state: EditorState, lineNumber: number): boolean {
   return kind === "title" || kind === "text" || kind === "quote";
 }
 
-class ImageWidget extends WidgetType {
+export class ImageWidget extends WidgetType {
   constructor(readonly src: string) {
     super();
   }
@@ -77,7 +93,7 @@ class ImageWidget extends WidgetType {
 }
 
 /** 大きさは CSS で決まっているので、読み込みの前後や失敗したときも行の高さが変わらない */
-class VideoWidget extends WidgetType {
+export class VideoWidget extends WidgetType {
   constructor(
     readonly id: string,
     readonly href: string,
@@ -119,6 +135,18 @@ const wideMarks = {
   bullet: Decoration.mark({ class: "cm-indent cm-indent-wide cm-bullet" }),
 };
 
+type DecoNode = Extract<InlineNode, { type: "deco" }>;
+
+export const decoClass = (n: DecoNode) =>
+  [
+    n.bold && `cm-bold cm-bold-${Math.min(n.bold, 4)}`,
+    n.italic && "cm-italic",
+    n.strike && "cm-strike",
+    n.underline && "cm-underline",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
 /** head はカーソルの位置。フォーカスがなければ -1 */
 function decorateInline(
   nodes: InlineNode[],
@@ -132,16 +160,8 @@ function decorateInline(
   for (const n of nodes) {
     switch (n.type) {
       case "deco": {
-        const cls = [
-          n.bold && `cm-bold cm-bold-${Math.min(n.bold, 4)}`,
-          n.italic && "cm-italic",
-          n.strike && "cm-strike",
-          n.underline && "cm-underline",
-        ];
         syntax(n.from, n.innerFrom);
-        out.push(
-          Decoration.mark({ class: cls.filter(Boolean).join(" ") }).range(n.innerFrom, n.innerTo),
-        );
+        out.push(Decoration.mark({ class: decoClass(n) }).range(n.innerFrom, n.innerTo));
         decorateInline(n.children, raw, head, out);
         syntax(n.innerTo, n.to);
         break;
@@ -213,6 +233,8 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
       lastLine = line.number;
 
       const { kind, indent } = lineInfoAt(state, line.number);
+      // 表は、まとめて tables.ts が見せる
+      if (!state.facet(cellLine) && (kind === "table-start" || kind === "table")) continue;
       const raw = line.number === activeLine;
       out.push(
         Decoration.line({
@@ -310,28 +332,28 @@ export interface LinkHandlers {
   openPage: (title: string, newTab: boolean) => void;
 }
 
-function linkClicks({ openPage }: LinkHandlers): Extension {
+export function linkClickHandlers({ openPage }: LinkHandlers) {
   const find = (e: MouseEvent) =>
     e.button === 0 && !e.shiftKey && e.target instanceof Element
       ? e.target.closest<HTMLElement>("[data-page], [data-href]")
       : null;
-  return EditorView.domEventHandlers({
+  return {
     // カーソルが移ると行が編集表示に変わってしまうので、mousedown の時点で止める
-    mousedown: (e) => {
+    mousedown: (e: MouseEvent) => {
       if (!find(e)) return false;
       e.preventDefault();
       return true;
     },
-    click: (e) => {
+    click: (e: MouseEvent) => {
       const el = find(e);
       if (!el) return false;
       if (el.dataset.page) openPage(el.dataset.page, e.ctrlKey || e.metaKey);
       else if (el.dataset.href) window.open(el.dataset.href, "_blank", "noopener,noreferrer");
       return true;
     },
-  });
+  };
 }
 
 export function notation(handlers: LinkHandlers): Extension {
-  return [lineInfos, decorationPlugin, linkClicks(handlers)];
+  return [lineInfos, decorationPlugin, EditorView.domEventHandlers(linkClickHandlers(handlers))];
 }

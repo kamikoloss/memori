@@ -41,6 +41,35 @@ const GROUPS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
+    name: "表",
+    rows: [
+      {
+        action: "入れる",
+        keys: ["table:名前 で Enter"],
+        note: "ページの下の「表を追加」からも入れられます。セルを押すと、行と列を増減するボタンが出ます",
+      },
+      {
+        action: "次のセル、前のセルに動く",
+        keys: ["Tab", "Shift+Tab"],
+        mac: ["Tab", "⇧Tab"],
+        note: "最後のセルで Tab を押すと、行が増えます",
+      },
+      {
+        action: "下のセルに動く",
+        keys: ["Enter"],
+        note: "最後の行では行が増え、空の行でもう一度押すと、表の下に出ます",
+      },
+      { action: "行を足す、消す", keys: ["Ctrl+Enter", "Ctrl+Shift+K"], mac: ["⌘Enter", "⇧⌘K"] },
+      { action: "上下の行と入れ替える", keys: ["Ctrl+↑↓"], mac: ["⌥↑↓"] },
+      {
+        action: "まとめて貼り付ける",
+        keys: ["貼り付け"],
+        note: "表計算ソフトでコピーした範囲は、選んだセルから右下に入ります",
+      },
+      { action: "表ごと消す", keys: ["表のすぐ下の行頭で Backspace を2回"] },
+    ],
+  },
+  {
     name: "画像",
     rows: [
       {

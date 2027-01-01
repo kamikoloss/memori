@@ -233,6 +233,13 @@ function PageEditor({ project, page, related: initialRelated, initialText }: Edi
         >
           画像を追加
         </button>
+        <button
+          type="button"
+          disabled={ended !== null}
+          onClick={() => editorRef.current?.insertTable()}
+        >
+          表を追加
+        </button>
         {exists && !ended && (
           <button type="button" onClick={remove}>
             ページを削除

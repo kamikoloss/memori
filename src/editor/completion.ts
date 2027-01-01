@@ -1,12 +1,16 @@
 import {
+  acceptCompletion,
   autocompletion,
   type Completion,
   type CompletionContext,
   closeBrackets,
   closeBracketsKeymap,
+  completionStatus,
+  moveCompletionSelection,
+  selectedCompletion,
 } from "@codemirror/autocomplete";
 import { EditorState, type Extension } from "@codemirror/state";
-import { type EditorView, keymap } from "@codemirror/view";
+import { type Command, type EditorView, keymap } from "@codemirror/view";
 import { extractLinks, titleKey } from "../syntax";
 import { linksWorkAt } from "./decorations";
 
@@ -56,3 +60,13 @@ export function linkInput(getTitles: () => string[]): Extension {
     keymap.of(closeBracketsKeymap),
   ];
 }
+
+/** 候補が出ていれば選び、出ていなければ otherwise を行う */
+export const tab =
+  (otherwise: Command): Command =>
+  (view) => {
+    if (completionStatus(view.state) !== "active") return otherwise(view);
+    return selectedCompletion(view.state)
+      ? acceptCompletion(view)
+      : moveCompletionSelection(true)(view);
+  };
