@@ -6,7 +6,7 @@ import { userOf } from "../../../../access.ts";
 import { getPage, savePage } from "../../../../pages.ts";
 import { findProject } from "../../../../projects.ts";
 import { PageRoom, type Peer, type PeerState } from "../../../../room.ts";
-import { refreshRooms } from "../../../../rooms.ts";
+import { refreshRooms, settleRooms } from "../../../../rooms.ts";
 import { roomStore } from "../../../../store.ts";
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -29,7 +29,10 @@ function openRoom(ctx: Context, projectId: string, isNew: boolean): Promise<Page
         store: roomStore(storage, env.DB, id),
         find: () => getPage(env.DB, projectId, id),
         save: (body) =>
-          savePage(env.DB, projectId, id, body, (ids) => refreshRooms(env.DB, ids)),
+          savePage(env.DB, projectId, id, body, async (ids, renamed) => {
+            await refreshRooms(env.DB, ids);
+            await settleRooms(renamed, projectId);
+          }),
         peers: () => [...controller.getConnections()],
       },
       isNew,
@@ -115,6 +118,9 @@ export default defineRoom({
       const [peer] = ctx.room.getConnections();
       // 誰も開いていなければ、次に開いたときに DB と比べる
       if (peer) (await openRoom(ctx as Context, projectOf(peer as Peer), false))?.refresh();
+    },
+    async settle(ctx, projectId: string) {
+      (await openRoom(ctx as Context, projectId, false))?.refresh();
     },
     async remove(ctx) {
       const room = await rooms.get(ctx.storage);

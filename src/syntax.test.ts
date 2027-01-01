@@ -72,8 +72,8 @@ describe("classifyLines", () => {
 
 it("extractLinks はコード内を無視し、重複を除く", () => {
   expect(
-    extractLinks(["[題]", "[A] #X [B] [* [C]]", "code:x", " [D]", "[A] `[E]`"]),
-  ).toEqual(["A", "B", "C"]);
+    extractLinks(["[題]の[* [X]] `[Y]`", "[A] #X [B] [* [C]]", "code:x", " [D]", "[A] `[E]`"]),
+  ).toEqual(["題", "A", "B", "C"]);
 });
 
 it("titleKey は表記の揺れを吸収する", () => {
@@ -84,6 +84,15 @@ it("titleKey は表記の揺れを吸収する", () => {
 it("titleOf は1行目を返す", () => {
   expect(titleOf(" 題 \n本文")).toBe("題");
   expect(titleOf("")).toBe("");
+});
+
+it.each([
+  ["[memori] の設計", "memori の設計"],
+  ["[ memori ]", "memori"],
+  ["[a][b]", "ab"],
+  ["[* 太字] `[x]` [例 https://example.com] [] [閉じない", "[* 太字] `[x]` [例 https://example.com] [] [閉じない"],
+])("titleOf(%s) は、リンクの [ ] だけを除く", (line, expected) => {
+  expect(titleOf(`${line}\n[本文]`)).toBe(expected);
 });
 
 it("excerptOf は記法を取り除く", () => {
@@ -101,7 +110,12 @@ describe("renameLinks", () => {
       "旧 名 #旧 [新] [旧 名2] `[旧 名]`\n> [* 太字 [新]]",
     );
     expect(rename("code:x\n [旧 名]\n[旧 名]")).toBe("code:x\n [旧 名]\n[新]");
-    expect(renameLinks("[旧]\n[旧]", new Set(["旧"]), "新")).toBe("[旧]\n[新]");
+  });
+
+  it("1行目のリンクも書き換え、keepTitle なら残す", () => {
+    const text = "[旧] の設計\n[旧]";
+    expect(renameLinks(text, new Set(["旧"]), "新")).toBe("[新] の設計\n[新]");
+    expect(renameLinks(text, new Set(["旧"]), "新", true)).toBe("[旧] の設計\n[新]");
   });
 
   it("表記が違っても同じページへのリンクなら書き換える", () => {

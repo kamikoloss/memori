@@ -100,7 +100,7 @@ test("書き換えの対象と、一覧の順番", async ({ page, browser }) => 
   });
 
   await test.step("リンクにできないタイトルの間は待つ", async () => {
-    await put(request, id, { text: `${old}[仮]\n`, baseVersion: 2 });
+    await put(request, id, { text: `${old}[* 仮]\n`, baseVersion: 2 });
     expect(await fetchText(page, a)).toBe(`${a}\n[${old}新] [${old}新]`);
     await put(request, id, { text: `${old}決定\n`, baseVersion: 3 });
     expect(await fetchText(page, a)).toBe(`${a}\n[${old}決定] [${old}決定]`);

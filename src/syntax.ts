@@ -165,7 +165,8 @@ export function classifyLines(lines: Iterable<string>): LineInfo[] {
   return result;
 }
 
-const hasLinks = ({ kind }: LineInfo) => kind === "text" || kind === "quote";
+/** 1行目以外で、行内の記法が働く行か */
+const hasInline = ({ kind }: LineInfo) => kind === "text" || kind === "quote";
 
 /** 1行の中のページリンクを、装飾の中も含めて出現順に返す */
 function linksIn(nodes: InlineNode[]): LinkNode[] {
@@ -175,14 +176,23 @@ function linksIn(nodes: InlineNode[]): LinkNode[] {
   });
 }
 
+/** 1行目の中のページリンク。1行目で働く記法はこれだけで、ほかはただの文字になる */
+export function titleLinks(line: string): LinkNode[] {
+  return parseInline(line).filter((n) => n.type === "link");
+}
+
+function linksOf(line: string, info: LineInfo): LinkNode[] {
+  if (info.kind === "title") return titleLinks(line);
+  return hasInline(info) ? linksIn(parseInline(line)) : [];
+}
+
 /** 文書内のページリンクのタイトルを、出現順・重複なしで返す */
 export function extractLinks(lines: Iterable<string>): string[] {
   const all = [...lines];
   const infos = classifyLines(all);
   const titles = new Set<string>();
   all.forEach((text, i) => {
-    if (!hasLinks(infos[i]!)) return;
-    for (const link of linksIn(parseInline(text))) titles.add(link.title);
+    for (const link of linksOf(text, infos[i]!)) titles.add(link.title);
   });
   return [...titles];
 }
@@ -238,14 +248,20 @@ export function linkEdit(
 /**
  * from(titleKey の集合)へのリンクを、to へのリンクに書き換える。
  * 書き換えると記法が崩れる行があるときは、何も変えずに元の文書を返す。
+ * keepTitle なら、ページの名前が変わらないように1行目を残す。
  */
-export function renameLinks(text: string, from: ReadonlySet<string>, to: string): string {
+export function renameLinks(
+  text: string,
+  from: ReadonlySet<string>,
+  to: string,
+  keepTitle = false,
+): string {
   const matches = (link: LinkNode) => from.has(titleKey(link.title));
   const lines = text.split("\n");
   const infos = classifyLines(lines);
   for (const [i, line] of lines.entries()) {
-    if (!hasLinks(infos[i]!)) continue;
-    const links = linksIn(parseInline(line));
+    if (keepTitle && i === 0) continue;
+    const links = linksOf(line, infos[i]!);
     if (!links.some(matches)) continue;
     let out = "";
     let pos = 0;
@@ -256,16 +272,17 @@ export function renameLinks(text: string, from: ReadonlySet<string>, to: string)
     out += line.slice(pos);
     // タイトルに含まれる ` が、行内の別の ` と対になることがある
     const expected = links.map((link) => (matches(link) ? to : link.title));
-    const actual = linksIn(parseInline(out)).map((link) => link.title);
+    const actual = linksOf(out, infos[i]!).map((link) => link.title);
     if (JSON.stringify(actual) !== JSON.stringify(expected)) return text;
     lines[i] = out;
   }
   return lines.join("\n");
 }
 
-/** ページのタイトルは本文の1行目 */
+/** ページのタイトルは本文の1行目。リンクの [ ] は含めないので、付け外ししても変わらない */
 export function titleOf(text: string): string {
-  return text.split("\n", 1)[0]!.trim();
+  const line = text.split("\n", 1)[0]!;
+  return plainText(line, titleLinks(line), 0, line.length).trim();
 }
 
 /** タイトルの照合用キー。大文字小文字、全角半角、空白の違いを同じものとして扱う */
@@ -291,7 +308,7 @@ function plainText(text: string, nodes: InlineNode[], from: number, to: number):
 export function imageOf(text: string): string | null {
   const lines = text.split("\n");
   for (const [i, info] of classifyLines(lines).entries()) {
-    if (!hasLinks(info)) continue;
+    if (!hasInline(info)) continue;
     const image = leavesIn(parseInline(lines[i]!)).find((n) => n.type === "image");
     if (image) return image.src;
   }
