@@ -32,7 +32,7 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: R
       [
         "[https://example.com/a.png]",
         "画像を表示",
-        "png、jpg、gif、webp、svg、avif の URL。手元の画像は、ページに貼り付けるか、ドラッグするか、「画像を追加」で選びます",
+        "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像は、ページに貼り付けるか、ドラッグするか、「画像を追加」で選びます",
       ],
     ],
   },
