@@ -6,6 +6,10 @@ import { defineConfig } from "vitest/config";
 const statePath = process.env.MEMORI_STATE;
 
 export default defineConfig({
-  plugins: [react(), cloudflare(statePath ? { persistState: { path: statePath } } : {})],
+  plugins: [
+    react(),
+    // 単体テストは Worker を起動しない
+    !process.env.VITEST && cloudflare(statePath ? { persistState: { path: statePath } } : {}),
+  ],
   test: { include: ["src/**/*.test.ts"] },
 });

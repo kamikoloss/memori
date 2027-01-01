@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-import { createPage, fetchText, line, pagePath, unique } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { createPage, fetchText, line, pagePath, test, unique } from "./helpers";
 
 let title: string;
 test.beforeEach(() => {

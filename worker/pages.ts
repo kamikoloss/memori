@@ -21,15 +21,19 @@ const toCard = ({ id, title, excerpt, updatedAt }: PageCard): PageCard => ({
   updatedAt,
 });
 
-export async function listPages(db: D1Database, cursor?: string): Promise<PageListResponse> {
+export async function listPages(
+  db: D1Database,
+  userId: string,
+  cursor?: string,
+): Promise<PageListResponse> {
   const [time = "", id = ""] = cursor?.split("_") ?? [];
-  const where = cursor ? "WHERE (p.updated_at, p.id) < (?1, ?2)" : "";
+  const after = cursor ? "AND (p.updated_at, p.id) < (?2, ?3)" : "";
   const statement = db.prepare(
-    `SELECT ${CARD} FROM pages p ${where}
+    `SELECT ${CARD} FROM pages p WHERE p.user_id = ?1 ${after}
      ORDER BY p.updated_at DESC, p.id DESC LIMIT ${PAGE_SIZE + 1}`,
   );
   const { results } = await (
-    cursor ? statement.bind(Number(time), id) : statement
+    cursor ? statement.bind(userId, Number(time), id) : statement.bind(userId)
   ).all<PageCard>();
   const pages = results.slice(0, PAGE_SIZE);
   const last = pages.at(-1);
@@ -40,43 +44,51 @@ export async function listPages(db: D1Database, cursor?: string): Promise<PageLi
 }
 
 /** リンク補完に使うタイトル。まだページのないリンク先も含む */
-export async function listTitles(db: D1Database): Promise<string[]> {
+export async function listTitles(db: D1Database, userId: string): Promise<string[]> {
   const { results } = await db
     .prepare(
-      `SELECT title FROM pages
+      `SELECT title FROM pages WHERE user_id = ?1
        UNION ALL
-       SELECT min(target_title) FROM links
-       WHERE target_key NOT IN (SELECT title_key FROM pages) GROUP BY target_key`,
+       SELECT min(l.target_title) FROM pages p JOIN links l ON l.page_id = p.id
+       WHERE p.user_id = ?1
+         AND l.target_key NOT IN (SELECT title_key FROM pages WHERE user_id = ?1)
+       GROUP BY l.target_key`,
     )
+    .bind(userId)
     .all<{ title: string }>();
   return results.map((r) => r.title);
 }
 
-async function findRelated(db: D1Database, id: string | null, key: string): Promise<Related> {
+async function findRelated(
+  db: D1Database,
+  userId: string,
+  id: string | null,
+  key: string,
+): Promise<Related> {
   const [outgoing, incoming, hops] = await db.batch<PageCard & { hop: string; hopTitle: string }>([
     db
       .prepare(
         `SELECT ${CARD} FROM links l JOIN pages p ON p.title_key = l.target_key
-         WHERE l.page_id = ?1 AND p.id <> ?1`,
+         WHERE l.page_id = ?1 AND p.user_id = ?2 AND p.id <> ?1`,
       )
-      .bind(id),
+      .bind(id, userId),
     db
       .prepare(
         `SELECT ${CARD} FROM links l JOIN pages p ON p.id = l.page_id
-         WHERE l.target_key = ?1 AND p.id IS NOT ?2
+         WHERE l.target_key = ?1 AND p.user_id = ?2 AND p.id IS NOT ?3
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
-      .bind(key, id),
+      .bind(key, userId, id),
     db
       .prepare(
         `SELECT ${CARD}, mine.target_key AS hop, mine.target_title AS hopTitle
          FROM links mine
          JOIN links other ON other.target_key = mine.target_key AND other.page_id <> mine.page_id
          JOIN pages p ON p.id = other.page_id
-         WHERE mine.page_id = ?1 AND p.title_key <> mine.target_key
+         WHERE mine.page_id = ?1 AND p.user_id = ?2 AND p.title_key <> mine.target_key
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
-      .bind(id),
+      .bind(id, userId),
   ]);
 
   const direct = new Map<string, PageCard>();
@@ -90,13 +102,17 @@ async function findRelated(db: D1Database, id: string | null, key: string): Prom
   return { direct: [...direct.values()], hops: [...groups.values()] };
 }
 
-export async function getPageByTitle(db: D1Database, title: string): Promise<PageResponse> {
+export async function getPageByTitle(
+  db: D1Database,
+  userId: string,
+  title: string,
+): Promise<PageResponse> {
   const key = titleKey(title);
   const page = await db
-    .prepare(`SELECT ${FULL} FROM pages WHERE title_key = ?1`)
-    .bind(key)
+    .prepare(`SELECT ${FULL} FROM pages WHERE user_id = ?1 AND title_key = ?2`)
+    .bind(userId, key)
     .first<Page>();
-  return { page, related: await findRelated(db, page?.id ?? null, key) };
+  return { page, related: await findRelated(db, userId, page?.id ?? null, key) };
 }
 
 const isDuplicate = (e: unknown) =>
@@ -104,6 +120,7 @@ const isDuplicate = (e: unknown) =>
 
 export async function savePage(
   db: D1Database,
+  userId: string,
   id: string,
   { text, baseVersion }: SaveRequest,
 ): Promise<SaveResponse> {
@@ -112,7 +129,10 @@ export async function savePage(
   const now = Date.now();
 
   const find = () =>
-    db.prepare(`SELECT ${FULL} FROM pages WHERE id = ?1`).bind(id).first<Page>();
+    db
+      .prepare(`SELECT ${FULL} FROM pages WHERE id = ?1 AND user_id = ?2`)
+      .bind(id, userId)
+      .first<Page>();
   const current = await find();
   // 前回の保存は届いたが応答だけ失われた場合の再送を、競合と誤判定しない
   if (current && current.text === text) {
@@ -136,11 +156,11 @@ export async function savePage(
       : await db
           .prepare(
             `INSERT INTO pages
-               (id, title, title_key, text, excerpt, version, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+               (id, title, title_key, text, excerpt, version, created_at, updated_at, user_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)
              ON CONFLICT (id) DO NOTHING`,
           )
-          .bind(id, title, key, text, excerptOf(text), version, now)
+          .bind(id, title, key, text, excerptOf(text), version, now, userId)
           .run();
     // 読み取りから書き込みまでの間に、別の保存が先に入った
     if (!meta.changes) return { ok: false, reason: "conflict", page: await find() };
@@ -151,7 +171,7 @@ export async function savePage(
 
   const linksChanged = await updateLinks(db, id, text);
   const titleChanged = !current || titleKey(current.title) !== key;
-  const related = linksChanged || titleChanged ? await findRelated(db, id, key) : undefined;
+  const related = linksChanged || titleChanged ? await findRelated(db, userId, id, key) : undefined;
   return { ok: true, version, updatedAt: now, related };
 }
 
@@ -189,9 +209,7 @@ async function updateLinks(db: D1Database, id: string, text: string): Promise<bo
   return true;
 }
 
-export async function deletePage(db: D1Database, id: string): Promise<void> {
-  await db.batch([
-    db.prepare("DELETE FROM links WHERE page_id = ?1").bind(id),
-    db.prepare("DELETE FROM pages WHERE id = ?1").bind(id),
-  ]);
+export async function deletePage(db: D1Database, userId: string, id: string): Promise<void> {
+  // リンクは外部キーの ON DELETE CASCADE で一緒に消える
+  await db.prepare("DELETE FROM pages WHERE id = ?1 AND user_id = ?2").bind(id, userId).run();
 }

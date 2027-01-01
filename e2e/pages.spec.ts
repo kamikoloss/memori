@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
-import { createPage, fetchText, line, pagePath, unique } from "./helpers";
+import { expect } from "@playwright/test";
+import { createPage, fetchText, line, pagePath, test, unique } from "./helpers";
 
 test("新しいページを書くと保存され、一覧から開き直せる", async ({ page }) => {
   const title = unique("買い物");
@@ -114,7 +114,8 @@ test("ページを削除できる", async ({ page }) => {
   expect(await fetchText(page, title)).toBeUndefined();
 });
 
-test("API は不正な入力を断る", async ({ request }) => {
+test("API は不正な入力を断る", async ({ page }) => {
+  const { request } = page;
   const put = (id: string, data: unknown) => request.put(`/api/pages/${id}`, { data });
   const id = randomUUID();
   expect((await put("x", { text: "a", baseVersion: 0 })).status()).toBe(400);

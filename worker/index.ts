@@ -1,14 +1,16 @@
 import { Hono } from "hono";
+import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { titleOf } from "../src/syntax.ts";
 import type { SaveRequest } from "../src/types.ts";
+import { type AppEnv, auth, requireUser } from "./auth.ts";
 import { deletePage, getPageByTitle, listPages, listTitles, savePage } from "./pages.ts";
 
 const MAX_TEXT_LENGTH = 500_000;
 const MAX_TITLE_LENGTH = 200;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-const app = new Hono<{ Bindings: Env }>().basePath("/api");
+const app = new Hono<AppEnv>().basePath("/api");
 
 const badRequest = (message: string) => new HTTPException(400, { message });
 
@@ -35,19 +37,25 @@ app.use(async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 
-app.get("/pages", async (c) => c.json(await listPages(c.env.DB, c.req.query("cursor"))));
-app.get("/titles", async (c) => c.json(await listTitles(c.env.DB)));
+app.use(csrf());
+app.route("/auth", auth);
+app.use(requireUser);
+
+app.get("/pages", async (c) =>
+  c.json(await listPages(c.env.DB, c.get("user").id, c.req.query("cursor"))),
+);
+app.get("/titles", async (c) => c.json(await listTitles(c.env.DB, c.get("user").id)));
 app.get("/page", async (c) => {
   const title = c.req.query("title")?.trim();
   if (!title) throw badRequest("title が必要です");
-  return c.json(await getPageByTitle(c.env.DB, title));
+  return c.json(await getPageByTitle(c.env.DB, c.get("user").id, title));
 });
 app.put("/pages/:id", async (c) => {
   const body = parseSave(await c.req.json().catch(() => null));
-  return c.json(await savePage(c.env.DB, pageId(c.req.param("id")), body));
+  return c.json(await savePage(c.env.DB, c.get("user").id, pageId(c.req.param("id")), body));
 });
 app.delete("/pages/:id", async (c) => {
-  await deletePage(c.env.DB, pageId(c.req.param("id")));
+  await deletePage(c.env.DB, c.get("user").id, pageId(c.req.param("id")));
   return c.body(null, 204);
 });
 
