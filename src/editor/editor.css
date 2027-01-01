@@ -63,6 +63,14 @@
   font-weight: 700;
   margin-bottom: 0.4em;
 }
+/* 表のセルやコードは左寄せのまま */
+.editor .cm-justify {
+  text-align: justify;
+}
+/* 長い URL が丸ごと次の行へ送られて、前の行が間延びしないようにする */
+.editor .cm-justify :is(.cm-url-link, .cm-syntax) {
+  word-break: break-all;
+}
 .editor .cm-l-quote {
   background: var(--surface);
   box-shadow: inset 3px 0 var(--border);

@@ -250,6 +250,9 @@ function decorateTitle(text: string, raw: boolean, out: Range<Decoration>[]) {
   }
 }
 
+/** 両端をそろえるのは日本語の行だけ。英語だけの行は、単語の間が空きすぎる */
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+
 function buildDecorations(view: EditorView, head: number): DecorationSet {
   const { state } = view;
   // 記法をそのまま表示する行
@@ -267,9 +270,10 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
       // 表は、まとめて tables.ts が見せる
       if (!state.facet(cellLine) && (kind === "table-start" || kind === "table")) continue;
       const raw = line.number === activeLine;
+      const justify = (kind === "text" || kind === "quote") && JAPANESE.test(line.text);
       out.push(
         Decoration.line({
-          class: `cm-l-${kind}${raw ? " cm-l-active" : ""}`,
+          class: `cm-l-${kind}${raw ? " cm-l-active" : ""}${justify ? " cm-justify" : ""}`,
           attributes: { style: `--indent:${indent}` },
         }).range(line.from),
       );
