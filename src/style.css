@@ -82,11 +82,11 @@ section,
   margin-top: 0;
 }
 .form:first-child {
-  padding-top: 0;
+  /* main の余白と合わせて、ほかの区切りと同じ 20px にする */
+  padding-top: 4px;
   border-top: 0;
 }
-section h2,
-.form h2 {
+section h2 {
   margin: 0 0 12px;
   color: var(--muted);
   font-size: 14px;
@@ -255,7 +255,7 @@ header .button {
   border-color: var(--accent);
 }
 .form p {
-  margin: 12px 0;
+  margin: 12px 0 0;
   font-size: 14px;
 }
 .form label {
