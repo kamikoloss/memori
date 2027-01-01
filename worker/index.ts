@@ -14,7 +14,7 @@ import {
 } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
 import { deleteSelectedImages, getImage, listImages, saveImage } from "./images.ts";
-import { addMemo } from "./memos.ts";
+import { addMemo, addPreview } from "./memos.ts";
 import {
   deletePage,
   getOthers,
@@ -162,8 +162,22 @@ project.post("/memos", async (c) => {
     if (result.reason === "toolong") throw badRequest("長すぎて、ページに入りません");
     throw new HTTPException(503, { message: "混み合っています" });
   }
-  if (result.pageId) await refreshRooms(c.env.DB, [result.pageId]);
-  return c.json<MemoResponse>({ title: result.title });
+  const { pageId: id, title } = result;
+  if (id) await refreshRooms(c.env.DB, [id]);
+  if (!id || memo.kind !== "share") return c.json<MemoResponse>({ title });
+  // メモはもう残っている。送ってすぐに画面を閉じられても、最後まで続ける
+  const preview = (async () => {
+    const self = new URL(c.req.url);
+    const { DB, IMAGES } = c.env;
+    const added = await addPreview(DB, IMAGES, c.get("projectId"), memo, self, notifyRelinked(DB));
+    await refreshRooms(DB, [id]);
+    return added;
+  })().catch((e) => {
+    console.error(e);
+    return title;
+  });
+  c.executionCtx.waitUntil(preview);
+  return c.json<MemoResponse>({ title: await preview });
 });
 project.delete("/pages/:id", async (c) => {
   const id = pageId(c.req.param("id"));

@@ -25,9 +25,19 @@ export async function saveImage(
   };
   const body = await request.arrayBuffer();
   check(body.byteLength);
+  return { path: await putImage(bucket, projectId, type, body) };
+}
+
+/** 種類と大きさは、先に imageError で確かめておく */
+export async function putImage(
+  bucket: R2Bucket,
+  projectId: string,
+  type: string,
+  body: ArrayBuffer,
+): Promise<string> {
   const file = newImageFile(type);
   await bucket.put(keyOf(projectId, file), body, { httpMetadata: { contentType: type } });
-  return { path: imagePath(projectId, file) };
+  return imagePath(projectId, file);
 }
 
 /** 無ければ null を返す */

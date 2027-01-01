@@ -1,7 +1,11 @@
-import { formatMemo, type Memo, sharedPage } from "../src/memo.ts";
-import { titleKey, titleOf } from "../src/syntax.ts";
+import type { R2Bucket } from "void/cloudflare";
+import { fetchedTitle, formatMemo, type Memo, sharedPage } from "../src/memo.ts";
+import { imageOf, titleKey, titleOf, urlOf } from "../src/syntax.ts";
 import { MAX_TEXT_LENGTH } from "../src/types.ts";
+import { deleteSelectedImages, putImage } from "./images.ts";
 import { findPage, getPage, savePage } from "./pages.ts";
+import { fetchPreview } from "./preview.ts";
+import type { OnRelink } from "./relink.ts";
 
 const MAX_TRIES = 5;
 
@@ -31,9 +35,8 @@ async function diaryTarget(db: D1Database, projectId: string, memo: Memo): Promi
 
 const MAX_SAME_TITLES = 1000;
 
-/** 共有は、新しいページにする。同じ名前のページがあれば触らずに、番号を付けた名前にする */
-async function shareTarget(db: D1Database, projectId: string, memo: Memo): Promise<Target> {
-  const { title, body } = sharedPage(memo.text);
+/** id 以外のページと重ならない名前。同じ名前のページがあれば、番号を付ける */
+async function freeTitle(db: D1Database, projectId: string, id: string, title: string) {
   const names = Array.from({ length: MAX_SAME_TITLES }, (_, i) =>
     i ? `${title} (${i + 1})` : title,
   );
@@ -41,12 +44,19 @@ async function shareTarget(db: D1Database, projectId: string, memo: Memo): Promi
   const { results } = await db
     .prepare(
       `SELECT title_key AS key FROM pages
-       WHERE project_id = ?1 AND title_key IN (SELECT value FROM json_each(?2))`,
+       WHERE project_id = ?1 AND id <> ?3
+         AND title_key IN (SELECT value FROM json_each(?2))`,
     )
-    .bind(projectId, JSON.stringify(names.map(keyOf)))
+    .bind(projectId, JSON.stringify(names.map(keyOf)), id)
     .all<{ key: string }>();
   const taken = new Set(results.map((r) => r.key));
-  const name = names.find((n) => !taken.has(keyOf(n))) ?? `${title} (${memo.id.slice(0, 8)})`;
+  return names.find((n) => !taken.has(keyOf(n))) ?? `${title} (${id.slice(0, 8)})`;
+}
+
+/** 共有は、新しいページにする。同じ名前のページがあっても触らない */
+async function shareTarget(db: D1Database, projectId: string, memo: Memo): Promise<Target> {
+  const { title, body } = sharedPage(memo.text);
+  const name = await freeTitle(db, projectId, memo.id, title);
   // メモの ID をページの ID にする。送り直されたときに、作ったページが分かる
   return { pageId: memo.id, baseVersion: 0, text: body ? `${name}\n${body}` : name };
 }
@@ -80,4 +90,44 @@ export async function addMemo(db: D1Database, projectId: string, memo: Memo): Pr
     }
   }
   return { ok: false, reason: "busy" };
+}
+
+/**
+ * 共有で作ったページに、共有された URL のページの画像を1枚と、題名が無ければ題名を入れる。
+ * ページを作った直後に1回だけ呼ぶ。取れなくても、ページはそのまま残る。今のタイトルを返す
+ */
+export async function addPreview(
+  db: D1Database,
+  bucket: R2Bucket,
+  projectId: string,
+  memo: Memo,
+  self: URL,
+  onRelink: OnRelink,
+): Promise<string | null> {
+  const created = await getPage(db, projectId, memo.id);
+  // 画像や動画のサムネイルがすでに出るなら、重ねない
+  const url = created && !imageOf(created.text) ? urlOf(created.text) : null;
+  if (!created || !url) return created?.title ?? null;
+
+  const preview = await fetchPreview(url, self);
+  const title = fetchedTitle(memo.text, preview.title);
+  const image =
+    preview.image && (await putImage(bucket, projectId, preview.image.type, preview.image.body));
+  let page: typeof created | null = created;
+  for (let i = 0; (image || title) && i < MAX_TRIES; i++) {
+    // 取りに行っている間に、開いて編集されたり、消されたりしているかもしれない
+    page = await getPage(db, projectId, memo.id);
+    if (!page) break;
+    let { text } = page;
+    if (title && page.title === created.title) {
+      const name = await freeTitle(db, projectId, memo.id, title);
+      text = [name, ...text.split("\n").slice(1)].join("\n");
+    }
+    if (image) text += `\n[${image}]`;
+    if (text.length > MAX_TEXT_LENGTH) break;
+    const result = await savePage(db, projectId, memo.id, { text, baseVersion: page.version }, onRelink);
+    if (result.ok) return titleOf(text);
+  }
+  if (image) await deleteSelectedImages(bucket, new Set([projectId]), [image]);
+  return page?.title ?? null;
 }
