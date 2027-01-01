@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, onSessionExpired } from "./api";
 import { Link } from "./Link";
+import { PageBox } from "./PageBox";
 import { PageList } from "./pages/PageList";
 import { PageView } from "./pages/PageView";
 import { ProjectList } from "./pages/ProjectList";
 import { ProjectSettings } from "./pages/ProjectSettings";
 import { projectKey } from "./project";
 import {
-  newPagePath,
   pagePath,
   parsePath,
   projectPath,
+  queryOf,
   replacePath,
   settingsPath,
   useLocation,
@@ -34,7 +35,7 @@ function ProjectScreen({ path, project, onChange }: ProjectScreenProps) {
     return <PageView project={project} title={null} initialText={SAMPLE} />;
   }
   if (search === "settings") return <ProjectSettings project={project} onChange={onChange} />;
-  return <PageList project={project} />;
+  return <PageList project={project} query={queryOf(path)} />;
 }
 
 /** 書きかけの内容を消さないよう、画面はそのままで、別のタブでログインし直してもらう */
@@ -90,12 +91,10 @@ export function App() {
           </Link>
           {project && <Link href={projectPath(project.name)}>{project.name}</Link>}
         </nav>
+        {project && <PageBox key={project.name} project={project.name} />}
         {project && (
           <div className="actions">
             <Link href={settingsPath(project.name)}>設定</Link>
-            <Link href={newPagePath(project.name)} className="button">
-              新しいページ
-            </Link>
           </div>
         )}
       </header>
