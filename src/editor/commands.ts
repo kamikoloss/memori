@@ -48,12 +48,6 @@ const newline: Command = (view) => {
     view.dispatch({ changes: { from: line.from, to: line.to }, userEvent: "delete.dedent" });
     return true;
   }
-  // タイトルの下に空の行があれば、そこへ移るだけにする
-  const below = line.number === 1 && empty && from === line.to && state.doc.lines > 1;
-  if (below && !state.doc.line(2).length) {
-    view.dispatch({ selection: { anchor: line.to + 1 }, scrollIntoView: true });
-    return true;
-  }
   const insert = state.lineBreak + line.text.slice(0, Math.min(indent, from - line.from));
   view.dispatch({
     changes: { from, to, insert },

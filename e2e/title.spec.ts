@@ -75,22 +75,44 @@ test("範囲選択は、タイトルか本文のどちらかに収まる", async
   await expectText(page, `${title}\nか`);
 });
 
-test("Enter か、下を押すと、タイトルから本文へ移る", async ({ page }) => {
+test("タイトルでは Enter で改行も移動もせず、変換の確定はできる", async ({ page }) => {
+  await open(page, "\nあ");
+  await line(page, 0).click();
+  await page.keyboard.press("End");
+  for (const key of ["Enter", "Shift+Enter", "Control+Enter"]) await page.keyboard.press(key);
+  const ime = await page.context().newCDPSession(page);
+  await ime.send("Input.imeSetComposition", { text: "かい", selectionStart: 2, selectionEnd: 2 });
+  await ime.send("Input.insertText", { text: "会" });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("!");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.type("?");
+  title += "会!?";
+  await expectText(page, `${title}\nあ`);
+});
+
+test("線の下を押すと、本文が空でも書きはじめられる", async ({ page }) => {
+  const below = async () => {
+    const box = (await line(page, 0).boundingBox())!;
+    await page.mouse.click(box.x + 50, box.y + box.height + 60);
+  };
+  // タイトルだけで、本文の行がないページ
   await open(page, "");
-  const box = (await line(page, 0).boundingBox())!;
-  await page.mouse.click(box.x + 50, box.y + box.height + 60);
+  await below();
   await page.keyboard.type("あ");
   await expectText(page, `${title}\nあ`);
 
-  await line(page, 0).click();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
-  // すでに空の行があれば、増やさない
-  await line(page, 0).click();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
+  // まだ何も書いていないページ。タイトルを後から書いてもよい
+  title = unique("新");
+  await page.goto(`${projectPath()}?new`);
+  await expect(line(page, 1)).toBeVisible();
+  await below();
   await page.keyboard.type("い");
-  await expectText(page, `${title}\nい\nあ`);
+  await line(page, 0).click();
+  await page.keyboard.type(title);
+  await expectText(page, `${title}\nい`);
 });
 
 test("本文の最初が表でも、タイトルとの間をまたがない", async ({ page }) => {
@@ -107,8 +129,9 @@ test("本文の最初が表でも、タイトルとの間をまたがない", as
   await page.keyboard.press("Delete");
   await expect(page.locator(".cm-table-selected")).toHaveCount(0);
   await page.keyboard.press("Enter");
-  await page.keyboard.type("上");
-  await expectText(page, `${title}\n上\ntable:\n a1\tb`);
+  await page.keyboard.type("2");
+  title += "2";
+  await expectText(page, `${title}\ntable:\n a1\tb`);
 });
 
 test("新しいページでも、タイトルの下に線を引く", async ({ page }) => {
@@ -137,5 +160,14 @@ test.describe("スマホ", () => {
     await page.keyboard.press("Home");
     await page.keyboard.type("1");
     await expect(line(page, 0)).toHaveText(`1${title}`);
+  });
+
+  test("線の下をタップすると、本文の行がなくても書きはじめられる", async ({ page }) => {
+    await open(page, "");
+    await line(page, 0).tap();
+    const box = (await line(page, 0).boundingBox())!;
+    await page.touchscreen.tap(box.x + 50, box.y + box.height + 60);
+    await page.keyboard.type("あ");
+    await expectText(page, `${title}\nあ`);
   });
 });

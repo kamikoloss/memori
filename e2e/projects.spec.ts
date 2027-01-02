@@ -24,8 +24,8 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await create(diary);
   await expect(page).toHaveURL(projectPath(diary));
   await page.getByRole("link", { name: "新しいページ" }).click();
-  await page.locator(".cm-content").click();
-  await page.keyboard.type("予定\n");
+  await line(page, 0).click();
+  await page.keyboard.type("予定");
   await expect(page).toHaveURL(pagePath("予定", diary));
 
   // プロジェクト名はプロジェクトのトップに、左上のアイコンはどこからでも一覧に戻る
