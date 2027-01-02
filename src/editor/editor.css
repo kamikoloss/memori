@@ -61,7 +61,10 @@
 .editor .cm-l-title {
   font-size: 1.6em;
   font-weight: 700;
-  margin-bottom: 0.4em;
+  /* 本文との境目。線は文字の幅に収め、左右の端まで引かない */
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
 /* 表のセルやコードは左寄せのまま */
 .editor .cm-justify {
