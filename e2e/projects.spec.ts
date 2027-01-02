@@ -153,7 +153,7 @@ test("プロジェクトは名前順に並び、作ったり名前を変えた�
 
   await page.getByRole("link", { name: `${a} の設定` }).click();
   await page.getByLabel("プロジェクト名").fill(c);
-  await page.getByRole("button", { name: "変更する" }).click();
+  await page.locator("form", { hasText: "プロジェクト名" }).getByRole("button", { name: "変更する" }).click();
   await expect(page).toHaveURL(projectPath(c));
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await expect(items).toHaveText([b, c, d]);
@@ -180,7 +180,7 @@ test("名前を変えると URL も変わり、ページはそのまま残る", 
   await expect(page).toHaveURL(`${projectPath()}?settings`);
   await expect(page.getByRole("link", { name: "プロジェクトの一覧" })).toBeVisible();
   const name = page.getByLabel("プロジェクト名");
-  const submit = page.getByRole("button", { name: "変更する" });
+  const submit = page.locator("form", { hasText: "プロジェクト名" }).getByRole("button", { name: "変更する" });
   await expect(submit).toBeDisabled();
 
   await name.fill(taken.toUpperCase());

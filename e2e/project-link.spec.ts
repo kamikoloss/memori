@@ -124,7 +124,7 @@ test("プロジェクトの名前を変えるとリンク元も書き換わり�
 
   await settings.goto(`${projectPath(work)}?settings`);
   await settings.getByLabel("プロジェクト名").fill(next);
-  await settings.getByRole("button", { name: "変更する" }).click();
+  await settings.locator("form", { hasText: "プロジェクト名" }).getByRole("button", { name: "変更する" }).click();
   await expect(settings).toHaveURL(projectPath(next));
   await expect(line(page, 1)).toHaveText(`/${next}/会議 /${next}`);
   const text = `元\n[/${next}/会議] [/${next}]\n[/${next}]`;
