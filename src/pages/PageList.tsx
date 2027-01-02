@@ -42,7 +42,7 @@ function AllPages({ project }: { project: string }) {
 
   return (
     <>
-      {list && <Cards project={project} pages={list.pages} />}
+      {list && <Cards project={project} pages={list.pages} featured />}
       {list?.pages.length === 0 && (
         <div className="empty">
           <p>まだページがありません。</p>
