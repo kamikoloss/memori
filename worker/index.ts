@@ -126,7 +126,7 @@ project.patch("/", async (c) => {
 });
 project.delete("/", async (c) => {
   const rooms = await listRooms(c.env.DB, c.get("projectId"));
-  await deleteProject(c.env.DB, c.env.IMAGES, c.get("projectId"));
+  await deleteProject(c.env.DB, c.env.FILES, c.get("projectId"));
   await removeRooms(rooms);
   return c.body(null, 204);
 });
@@ -171,8 +171,8 @@ project.post("/memos", async (c) => {
   // メモはもう残っている。送ってすぐに画面を閉じられても、最後まで続ける
   const preview = (async () => {
     const self = new URL(c.req.url);
-    const { DB, IMAGES } = c.env;
-    const added = await addPreview(DB, IMAGES, c.get("projectId"), memo, self, notifyRelinked(DB));
+    const { DB, FILES } = c.env;
+    const added = await addPreview(DB, FILES, c.get("projectId"), memo, self, notifyRelinked(DB));
     await refreshRooms(DB, [id]);
     return added;
   })().catch((e) => {
@@ -189,7 +189,7 @@ project.delete("/pages/:id", async (c) => {
   return c.body(null, 204);
 });
 project.post("/images", async (c) =>
-  c.json(await saveImage(c.env.IMAGES, c.get("projectId"), c.req.raw), 201),
+  c.json(await saveImage(c.env.FILES, c.get("projectId"), c.req.raw), 201),
 );
 app.route("/projects/:project", project);
 
@@ -198,7 +198,7 @@ app.get("/images", async (c) => {
   const list = await Promise.all(
     projects.map(async ({ id, name }) => ({
       project: name,
-      images: await listImages(c.env.IMAGES, id),
+      images: await listImages(c.env.FILES, id),
     })),
   );
   // すべてのページの本文を調べるので、まとめて1回で済ませる
@@ -212,13 +212,13 @@ app.get("/images", async (c) => {
 app.post("/images/delete", async (c) => {
   const body = (await c.req.json().catch(() => null)) as { paths?: unknown } | null;
   const projects = await listProjectIds(c.env.DB, c.get("userId"));
-  await deleteSelectedImages(c.env.IMAGES, new Set(projects.map((p) => p.id)), body?.paths);
+  await deleteSelectedImages(c.env.FILES, new Set(projects.map((p) => p.id)), body?.paths);
   return c.body(null, 204);
 });
 app.get("/images/:projectId/:file", async (c) => {
   const { projectId, file } = c.req.param();
   const allowed = await canUseProject(c.env.DB, c.get("userId"), projectId);
-  const image = allowed && (await getImage(c.env.IMAGES, projectId, file));
+  const image = allowed && (await getImage(c.env.FILES, projectId, file));
   return image || c.notFound();
 });
 
