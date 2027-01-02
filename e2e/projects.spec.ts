@@ -28,12 +28,16 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await page.keyboard.type("予定\n");
   await expect(page).toHaveURL(pagePath("予定", diary));
 
-  await page.getByRole("link", { name: "[memori]" }).click();
+  // 左上のアイコンは、まずプロジェクトのトップに、そこからは一覧に戻る
+  await page.getByRole("link", { name: "プロジェクトのトップ" }).click();
+  await expect(page).toHaveURL(projectPath(diary));
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
+  await expect(page).toHaveURL("/");
   await create(work);
   await expect(page).toHaveURL(projectPath(work));
   await expect(page.getByText("まだページがありません")).toBeVisible();
 
-  await page.getByRole("link", { name: "[memori]" }).click();
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("link")).toHaveText([
     diary,
     work,
@@ -53,13 +57,27 @@ test("画面を切り替えても、ヘッダーの位置と高さ、中身の�
       const header = (await page.locator("header").boundingBox())!;
       const main = (await page.locator("main").boundingBox())!;
       expect([main.x, main.width]).toEqual([header.x, header.width]);
-      boxes.push([
-        header,
-        await page.getByRole("link", { name: "[memori]" }).boundingBox(),
-      ]);
+      boxes.push([header, await page.locator(".logo").boundingBox()]);
     }
     expect(boxes).toEqual(Array(boxes.length).fill(boxes[0]));
   }
+});
+
+test("狭い画面で名前が長くても、ヘッダーは1行に収まる", async ({ page }) => {
+  const long = await createProject(page.request, unique("とても長い名前のプロジェクト".repeat(2)));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(projectPath(long));
+  const header = page.locator("header");
+  const parts = [".logo", "nav a:not(.logo)", ".page-box", ".settings"];
+  const boxes = [];
+  for (const part of parts) boxes.push((await header.locator(part).boundingBox())!);
+  const center = boxes.map((box) => box.y + box.height / 2);
+  for (const y of center) expect(Math.abs(y - center[0]!)).toBeLessThan(2);
+  for (const [i, box] of boxes.slice(1).entries()) {
+    expect(box.x).toBeGreaterThanOrEqual(boxes[i]!.x + boxes[i]!.width);
+  }
+  expect(boxes[1]!.width).toBeGreaterThan(40);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test("リンク、2 hop リンク、補完は、プロジェクトの中だけで働く", async ({ page }) => {
@@ -82,7 +100,8 @@ test("リンク、2 hop リンク、補完は、プロジェクトの中だけ�
   // 先にもう一方を開いても、候補は混ざらない
   await page.goto(pagePath("あちら", second));
   await expect(line(page, 1)).toContainText("話の続き");
-  await page.getByRole("link", { name: "[memori]" }).click();
+  await page.getByRole("link", { name: "プロジェクトのトップ" }).click();
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await page.getByRole("link", { name: projectPath().slice(1) }).click();
   await page.getByRole("link", { name: "こちら" }).click();
   await line(page, 2).click();
