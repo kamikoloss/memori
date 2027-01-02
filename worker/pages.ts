@@ -49,6 +49,7 @@ const toCard = ({ id, title, excerpt, image, updatedAt }: PageCard): PageCard =>
   updatedAt,
 });
 
+/** 新しい順。プロジェクト名と同じ名前のページは、いつ更新したものでも先頭に出す */
 export async function listPages(
   db: D1Database,
   projectId: string,
@@ -56,17 +57,23 @@ export async function listPages(
 ): Promise<PageListResponse> {
   const [time = "", id = ""] = cursor?.split("_") ?? [];
   const after = cursor ? "AND (p.updated_at, p.id) < (?2, ?3)" : "";
+  const name = "(SELECT name_key FROM projects WHERE id = ?1)";
   const statement = db.prepare(
-    `SELECT ${CARD} FROM pages p WHERE p.project_id = ?1 ${after}
+    `SELECT ${CARD} FROM pages p WHERE p.project_id = ?1 AND p.title_key <> ${name} ${after}
      ORDER BY p.updated_at DESC, p.id DESC LIMIT ${PAGE_SIZE + 1}`,
   );
-  const { results } = await (
-    cursor ? statement.bind(projectId, Number(time), id) : statement.bind(projectId)
-  ).all<PageCard>();
+  const [rest, top] = await db.batch<PageCard>([
+    cursor ? statement.bind(projectId, Number(time), id) : statement.bind(projectId),
+    db
+      .prepare(`SELECT ${CARD} FROM pages p WHERE p.project_id = ?1 AND p.title_key = ${name}`)
+      .bind(projectId),
+  ]);
+  const results = rest!.results;
   const pages = results.slice(0, PAGE_SIZE);
   const last = pages.at(-1);
   return {
-    pages,
+    // 続きを読むときは、もう出してある
+    pages: cursor ? pages : [...top!.results, ...pages],
     next: results.length > PAGE_SIZE && last ? `${last.updatedAt}_${last.id}` : null,
   };
 }

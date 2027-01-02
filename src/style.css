@@ -132,6 +132,18 @@ section h2 {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* プロジェクト名と同じ名前のページ。2列分使う。1列しか入らない画面では、その幅いっぱいにする */
+.featured {
+  grid-column: span 2;
+}
+@media (max-width: 400px) {
+  .featured {
+    grid-column: 1 / -1;
+  }
+}
+.featured .card strong {
+  font-size: 20px;
+}
 .card:hover {
   border-color: var(--accent);
 }

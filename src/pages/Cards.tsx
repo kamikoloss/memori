@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "../Link";
+import { projectKey } from "../project";
 import { pagePath } from "../router";
+import { titleKey } from "../syntax";
 import type { OtherCard, PageCard } from "../types";
 import { isVideoThumbnail } from "../video";
 
@@ -8,13 +10,18 @@ interface Props {
   project: string;
   /** 別のプロジェクトのページには、プロジェクト名も出す */
   pages: (PageCard | OtherCard)[];
+  /** プロジェクト名と同じ名前のページを大きく出す */
+  featured?: boolean;
 }
 
-export function Cards({ project, pages }: Props) {
+export function Cards({ project, pages, featured }: Props) {
   return (
     <ul className="cards">
       {pages.map((p) => (
-        <li key={p.id}>
+        <li
+          key={p.id}
+          className={featured && titleKey(p.title) === projectKey(project) ? "featured" : undefined}
+        >
           <Link href={pagePath("project" in p ? p.project : project, p.title)} className="card">
             {"project" in p && <small>{p.project}</small>}
             <strong>{p.title}</strong>
