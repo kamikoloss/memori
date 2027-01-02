@@ -200,7 +200,7 @@ export function App() {
             }
           />
         ) : unsure ? (
-          <main aria-busy="true" />
+          <main className="wide" aria-busy="true" />
         ) : requested ? (
           <p className="empty">
             プロジェクト「{requested}」は見つかりません。<Link href="/">プロジェクトの一覧</Link>

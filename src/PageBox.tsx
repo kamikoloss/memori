@@ -69,7 +69,6 @@ export function PageBox({ project }: { project: string }) {
       <input
         type="search"
         aria-label="ページを検索、または新しいページのタイトル"
-        placeholder="検索または新規作成"
         autoComplete="off"
         maxLength={100}
         value={input}
