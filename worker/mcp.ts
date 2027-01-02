@@ -102,7 +102,8 @@ function createTools(c: Context<AppEnv>): Tool[] {
     const request = new Request(`${origin}/api${path}`, {
       method,
       headers,
-      body: body instanceof Uint8Array ? body.slice().buffer : body && JSON.stringify(body),
+      // undefined は、そのまま undefined になる
+      body: body instanceof Uint8Array ? body.slice().buffer : JSON.stringify(body),
     });
     const res = await app.fetch(request, c.env, c.executionCtx);
     if (res.ok) return res;
