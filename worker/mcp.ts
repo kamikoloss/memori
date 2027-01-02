@@ -370,7 +370,7 @@ function createTools(c: Context<AppEnv>): Tool[] {
     defineTool(
       "list_images",
       "画像の一覧",
-      "アップロードした画像を新しい順に返す。本文の中では [path] と書いてある",
+      "アップロードした画像を新しい順に返す。本文の中では [path] と書いてある。deletesAt は、どのページにも使われていない画像が自動で消える時刻で、使われていれば null",
       READ,
       { project: optional(project) },
       async (args) => {
@@ -380,7 +380,12 @@ function createTools(c: Context<AppEnv>): Tool[] {
           .filter(({ images }) => !id || parseImagePath(images[0]!.path)?.projectId === id)
           .map(({ project, images }) => ({
             project,
-            images: images.map((i) => ({ path: i.path, size: i.size, uploadedAt: isoTime(i.uploadedAt) })),
+            images: images.map((i) => ({
+              path: i.path,
+              size: i.size,
+              uploadedAt: isoTime(i.uploadedAt),
+              deletesAt: i.deletesAt === null ? null : isoTime(i.deletesAt),
+            })),
           }));
       },
     ),
@@ -404,7 +409,7 @@ function createTools(c: Context<AppEnv>): Tool[] {
     defineTool(
       "add_image",
       "画像を追加する",
-      `画像を保存し、本文に書く記法を返す。url か data のどちらかを渡す。PNG、JPEG、GIF、WebP、AVIF で ${MAX_IMAGE_MB}MB まで`,
+      `画像を保存し、本文に書く記法を返す。url か data のどちらかを渡す。PNG、JPEG、GIF、WebP、AVIF で ${MAX_IMAGE_MB}MB まで。どのページの本文にも書かないままだと、1〜2日で自動的に消える`,
       { ...ADD, openWorldHint: true },
       {
         project,

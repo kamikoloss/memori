@@ -91,6 +91,7 @@ class World {
           get: async () => this.record,
           put: async (record) => void (this.record = record),
           clear: async () => void (this.record = null),
+          hold: async () => {},
         },
         find: async () => this.page && { ...this.page },
         save: (body) => this.save(body),

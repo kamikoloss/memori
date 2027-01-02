@@ -141,7 +141,8 @@ export default defineRoom({
     async remove(ctx) {
       const room = await rooms.get(ctx.storage);
       if (room && !room.closed) return room.remove();
-      await ctx.storage.deleteAll();
+      const { id, env, storage } = ctx as Context;
+      await roomStore(storage, env.DB, id).clear();
       for (const peer of ctx.room.getConnections()) {
         await peer.send({ type: "deleted" });
         peer.close(1000, "deleted");

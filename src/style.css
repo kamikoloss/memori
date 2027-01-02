@@ -8,6 +8,7 @@
   /* 場所の境目を示す線。入力欄やカードの枠より薄くする */
   --line: light-dark(#e8eaed, #2c2f35);
   --accent: light-dark(#1668b8, #74b3f2);
+  --danger: light-dark(#c62828, #f2797d);
 }
 * {
   box-sizing: border-box;
@@ -647,6 +648,21 @@ header .button {
   font-size: 12px;
   overflow: hidden;
   cursor: pointer;
+}
+.thumb.unused {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.thumb small {
+  display: block;
+  padding: 0 8px 8px;
+  color: var(--danger);
+  font-size: inherit;
+}
+.images .note {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .thumb:has(:checked) {
   border-color: var(--accent);

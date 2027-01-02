@@ -46,6 +46,8 @@ export interface ImageInfo {
   path: string;
   size: number;
   uploadedAt: number;
+  /** どのページからも使われていないので、自動で消える時刻。使われていれば null */
+  deletesAt: number | null;
 }
 
 export interface ProjectImages {

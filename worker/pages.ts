@@ -28,6 +28,7 @@ import {
   relinkAll,
   rowKey,
 } from "./relink.ts";
+import { keepFiles } from "./unused.ts";
 
 const PAGE_SIZE = 60;
 const MAX_RELATED = 200;
@@ -297,7 +298,7 @@ export async function savePage(
             linkTitles,
             imageOf(text),
           );
-    const { meta } = (await db.batch([...along, write])).at(-1)!;
+    const { meta } = (await db.batch([...along, ...keepFiles(db, text), write])).at(-1)!;
     // 読み取りから書き込みまでの間に、別の保存が先に入った
     if (!meta.changes) return conflict(await find());
   } catch (e) {
