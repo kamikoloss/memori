@@ -4,6 +4,7 @@ import { MAX_DELETE_IMAGES } from "../image";
 import { Link } from "../Link";
 import { projectPath } from "../router";
 import type { ImageInfo, ProjectImages } from "../types";
+import { openImage } from "../viewer";
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024
@@ -114,7 +115,14 @@ export function ImageList() {
                       onChange={(e) => toggle([image], e.target.checked)}
                     />
                     {formatDate(image.uploadedAt)}
-                    <a href={image.path} target="_blank" rel="noreferrer">
+                    <a
+                      href={image.path}
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                        e.preventDefault();
+                        openImage(image.path);
+                      }}
+                    >
                       {formatSize(image.size)}
                     </a>
                   </span>

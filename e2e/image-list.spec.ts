@@ -32,6 +32,14 @@ test("すべてのプロジェクトの画像を一覧で見て、選んだも�
   const remove = page.getByRole("button", { name: "削除する" });
   await expect(remove).toBeDisabled();
 
+  // 大きさの文字を押すと画像を開き、閉じても選択は変わらない
+  await page.locator(`.thumb a[href="${used}"]`).click();
+  await expect(page.getByRole("dialog", { name: "画像" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/?images");
+  await expect(remove).toBeDisabled();
+
   await page.getByRole("region", { name: other }).getByLabel("すべて選ぶ").check();
   await page.locator(".thumb", { has: page.locator(`img[src="${used}"]`) }).click();
   await expect(page.getByRole("status")).toContainText("3 枚を選択中");

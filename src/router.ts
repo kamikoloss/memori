@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { dismissImage, restoreImage } from "./viewer";
 
 interface Location {
   path: string;
@@ -19,7 +20,9 @@ function show(path: string) {
 
 export async function navigate(path: string) {
   if (guard && !(await guard())) return;
-  history.pushState(null, "", path);
+  // 画像を開いている間に移るときは、画像の分の履歴を置き換える
+  if (dismissImage() === undefined) history.pushState(null, "", path);
+  else history.replaceState(null, "", path);
   show(path);
   scrollTo(0, 0);
 }
@@ -46,7 +49,13 @@ export function setLeaveGuard(fn: () => Promise<boolean>) {
 
 addEventListener("popstate", async () => {
   const from = current.path;
+  // 画像を閉じただけなら、画面はそのまま。開いている間にページの名前が変わっていれば、URL を合わせる
+  if (dismissImage() === location.href) {
+    history.replaceState(null, "", from);
+    return;
+  }
   const to = location.pathname + location.search;
+  if (to === from && restoreImage()) return;
   if (guard && !(await guard())) {
     history.pushState(null, "", from);
     return;
