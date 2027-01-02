@@ -28,9 +28,11 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await page.keyboard.type("予定\n");
   await expect(page).toHaveURL(pagePath("予定", diary));
 
-  // 左上のアイコンは、まずプロジェクトのトップに、そこからは一覧に戻る
-  await page.getByRole("link", { name: "プロジェクトのトップ" }).click();
+  // プロジェクト名はプロジェクトのトップに、左上のアイコンはどこからでも一覧に戻る
+  await page.locator("header").getByRole("link", { name: diary }).click();
   await expect(page).toHaveURL(projectPath(diary));
+  await page.goBack();
+  await expect(page).toHaveURL(pagePath("予定", diary));
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await expect(page).toHaveURL("/");
   await create(work);
@@ -107,7 +109,6 @@ test("リンク、2 hop リンク、補完は、プロジェクトの中だけ�
   // 先にもう一方を開いても、候補は混ざらない
   await page.goto(pagePath("あちら", second));
   await expect(line(page, 1)).toContainText("話の続き");
-  await page.getByRole("link", { name: "プロジェクトのトップ" }).click();
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await page.getByRole("link", { name: projectPath().slice(1), exact: true }).click();
   await page.getByRole("link", { name: "こちら" }).click();
