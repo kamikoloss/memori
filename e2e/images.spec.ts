@@ -287,6 +287,15 @@ test("一覧、関連ページ、検索結果のカードに画像を出し、�
       .poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBe(1);
     await expect(card).toHaveText("写真");
+    // 画像はカードの全面に敷き、タイトルはその上に出す
+    const [box, img] = [(await card.boundingBox())!, (await card.locator("img").boundingBox())!];
+    expect(img.width).toBeCloseTo(box.width - 2, 0);
+    expect(img.height).toBeCloseTo(box.height - 2, 0);
+    const onTop = await card.locator("strong").evaluate((el) => {
+      const { x, y, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + 5, y + height / 2));
+    });
+    expect(onTop).toBe(true);
   }
 
   await page.goto(projectPath());
