@@ -259,7 +259,9 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
   const activeLine = head < 0 ? 0 : state.doc.lineAt(head).number;
   const out: Range<Decoration>[] = [];
   let lastLine = 0;
-  for (const { from, to } of view.visibleRanges) {
+  // 空のページでは visibleRanges も空になる
+  const ranges = state.doc.length ? view.visibleRanges : [{ from: 0, to: 0 }];
+  for (const { from, to } of ranges) {
     for (let pos = from; pos <= to; ) {
       const line = state.doc.lineAt(pos);
       pos = line.to + 1;

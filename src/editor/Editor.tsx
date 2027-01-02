@@ -12,6 +12,7 @@ import { type LinkTarget, notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
 import { afterComposition, linkShortcut, linkSlot as linkSlotFacet } from "./link";
 import { insertTable, tableEditing } from "./tables";
+import { separateTitle } from "./title";
 import "./editor.css";
 
 export interface EditorHandle {
@@ -100,7 +101,9 @@ export function Editor({
             linkTargets: latestTargets.current,
             imageHandlers: latestImageHandlers.current,
           }),
-          keymap.of([...notationKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
+          keymap.of([...notationKeymap, ...yUndoManagerKeymap]),
+          // 表を守る処理より先に働くよう、後ろに並べる
+          separateTitle(defaultKeymap),
           EditorView.updateListener.of((u) => {
             const { doc, selection } = u.state;
             if (!u.docChanged && !u.selectionSet && !u.focusChanged) return;

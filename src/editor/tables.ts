@@ -553,6 +553,8 @@ class TableView {
   /** 表の上か下の行へ出る。下に行がなければ作る */
   private leave(forward: boolean, before?: () => void) {
     const { view } = this;
+    // すぐ上がタイトルなら、表にとどまる
+    if (!forward && view.state.doc.lineAt(this.table.from).number === 2) return;
     this.close();
     before?.();
     const { from, to } = this.table;
@@ -799,6 +801,8 @@ const enterVertically =
     if (!main.empty) return false;
     const { doc } = view.state;
     const line = doc.lineAt(main.head);
+    // タイトルからは入らない
+    if (line.number === 1) return false;
     const next = forward ? line.to + 1 : line.from - 1;
     const table = next >= 0 && next <= doc.length && tableAt(view.state, next);
     if (!table) return false;
@@ -915,8 +919,8 @@ export const moveLines =
     const edge = by > 0 ? block.to + 1 : block.from - 1;
     const table = tableAt(state, edge);
     const other = table ?? doc.lineAt(edge);
-    // 1行目はタイトルなので、表は1行目に来られない
-    if (by < 0 ? other.from === 0 && tableAt(state, block.from) : table && block.from === 0) return true;
+    // 1行目のタイトルとは入れ替えない
+    if (by < 0 ? other.from === 0 : block.from === 0) return true;
     const text = state.sliceDoc(other.from, other.to);
     const own = state.sliceDoc(block.from, block.to);
     let changes: ChangeSpec;

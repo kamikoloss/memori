@@ -18,7 +18,7 @@ const GROUPS: { name: string; rows: Row[] }[] = [
         action: "上下の行と入れ替える",
         keys: ["Ctrl+↑↓"],
         mac: ["⌥↑↓"],
-        note: "1行目に動かした行は、ページのタイトルになります",
+        note: "1行目のタイトルとは入れ替わりません",
       },
       { action: "字下げを深くする、浅くする", keys: ["Tab", "Shift+Tab"], mac: ["Tab", "⇧Tab"] },
       { action: "箇条書きを終わる", keys: ["空の項目で Enter"] },
@@ -116,7 +116,12 @@ const GROUPS: { name: string; rows: Row[] }[] = [
       },
       { action: "やり直す", keys: ["Ctrl+Y", "Ctrl+Shift+Z"], mac: ["⇧⌘Z"] },
       { action: "単語ごとに動く", keys: ["Ctrl+←→"], mac: ["⌥←→"] },
-      { action: "ページの先頭、末尾に動く", keys: ["Ctrl+Home", "Ctrl+End"], mac: ["⌘↑↓"] },
+      { action: "本文の先頭、末尾に動く", keys: ["Ctrl+Home", "Ctrl+End"], mac: ["⌘↑↓"] },
+      {
+        action: "タイトルから本文に移る",
+        keys: ["Enter"],
+        note: "矢印キー、文字の削除、範囲選択は、タイトルと本文の間をまたぎません。本文からタイトルに戻るときは、タイトルを押します",
+      },
     ],
   },
 ];
