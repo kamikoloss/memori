@@ -200,8 +200,12 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 360, height: 640 
       expect((await image.nth(1).boundingBox())!.width).toBeLessThan(full / 1.5);
 
       // カーソルを合わせても大きさは変わらない
-      const below = async () =>
-        (await line(page, 3).boundingBox())!.y - (await line(page, 0).boundingBox())!.y;
+      // 測る間にもスクロールするので、2つの位置は同時に読む
+      const below = () =>
+        page.locator(".cm-line").evaluateAll((lines) => {
+          const top = (n: number) => lines[n]!.getBoundingClientRect().y;
+          return top(3) - top(0);
+        });
       const before = await below();
       await line(page, 3).click();
       for (let i = 0; i < 5; i++) {
