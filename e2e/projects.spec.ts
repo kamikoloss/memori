@@ -60,12 +60,9 @@ test("画面を切り替えても、ヘッダーは動かず、ページの一�
       expect(main.width).toBe(path === projectPath() ? full : Math.min(full, 760));
       const { y, height } = (await page.locator("header").boundingBox())!;
       boxes.push([y, height, await page.locator(".logo").boundingBox()]);
-      // プロジェクトの一覧には、検索欄と設定が無い
+      // プロジェクトの一覧には、検索欄が無い
       if (path !== "/") {
-        inner.push([
-          await page.locator(".page-box").boundingBox(),
-          await page.locator(".settings").boundingBox(),
-        ]);
+        inner.push(await page.locator(".page-box").boundingBox());
       }
     }
     expect(inner).toEqual(Array(inner.length).fill(inner[0]));
