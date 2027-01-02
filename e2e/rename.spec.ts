@@ -39,7 +39,7 @@ test("タイトルを打ち終えたら、リンク元のリンクだけが一�
   await expect(related).toContainText(from);
 
   await page.keyboard.type("完成");
-  await page.keyboard.press("ArrowDown");
+  await line(page, 1).click();
   await expect.poll(() => fetchText(page, from)).toBe(body(`${old}途中完成`));
   await expect(related).toContainText(from);
   expect((await fetchPage(page, from)).page.version).toBe(2);

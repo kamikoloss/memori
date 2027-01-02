@@ -213,7 +213,7 @@ test("タイトルの中でも、選んだ文字を Ctrl+K でリンクにでき
   for (let i = 0; i < work.length + 4; i++) await page.keyboard.press("Shift+ArrowLeft");
   await page.keyboard.press("Control+k");
   await expect.poll(() => fetchText(page, "題 会議")).toBe(`題 [/${work}/会議]\n`);
-  await page.keyboard.press("ArrowDown");
+  await line(page, 1).click();
   await expect(page).toHaveURL(pagePath("題 会議"));
   await line(page, 0).locator(".cm-page-link").click();
   await expect(page).toHaveURL(pagePath("会議", work));

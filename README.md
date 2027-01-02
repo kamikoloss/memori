@@ -71,6 +71,7 @@ Cloudflare Access のアプリ「memori」で許可され、DB の `users` に�
 - `src/types.ts` ブラウザと Worker でやりとりするデータの型
 - `src/editor/` CodeMirror 6 のエディター
   - `tables.ts` 表の画面と操作。`tableState.ts` は本文の中の表の位置と、表の外での編集から表を守る処理
+  - `title.ts` タイトルと本文を、別々の入力欄のように分ける。カーソルの移動、削除、範囲選択、行の入れ替えが間をまたがないようにする。文書としては1つのままで、1行目がタイトル
   - `link.ts` Ctrl+K(Mac は ⌘K)と、スマホの [ ] ボタンでリンクを作る
   - `images.ts` 画像の貼り付け、ドラッグ、アップロード中の表示
 - `src/LogoIcon.tsx` ヘッダーの左上の絵。プロジェクトの中からはトップへ、トップからはプロジェクトの一覧へ戻る
