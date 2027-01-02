@@ -3,6 +3,35 @@
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_TEXT_LENGTH = 500_000;
 
+export type Role = "admin" | "member";
+
+/** 開いている本人 */
+export interface Me {
+  role: Role;
+}
+
+/** ok は読めた。unset は API トークンが無い。error は Cloudflare とやりとりできなかった */
+export type AccessState = "ok" | "unset" | "error";
+
+export interface UserInfo {
+  id: string;
+  email: string;
+  role: Role;
+  /** false は外した人 */
+  active: boolean;
+  /** 開いている本人 */
+  me: boolean;
+  /** Cloudflare Access の許可と合っているか。分からなければ null */
+  synced: boolean | null;
+}
+
+export interface UserList {
+  access: AccessState;
+  users: UserInfo[];
+  /** Cloudflare Access だけで許可されているメールアドレス */
+  unknown: string[];
+}
+
 export interface Project {
   name: string;
 }

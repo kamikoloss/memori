@@ -70,6 +70,7 @@ export function useLocation(): Location {
 export const HELP_PATH = "/?help";
 export const KEYS_PATH = "/?keys";
 export const IMAGES_PATH = "/?images";
+export const USERS_PATH = "/?users";
 export const MEMO_PATH = "/?memo";
 export const SHARE_KIND = "share";
 /** 共有のメモを書く画面。再読み込みしても同じ種類で開く */

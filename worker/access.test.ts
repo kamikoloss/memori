@@ -97,7 +97,9 @@ test("前からプロジェクトがある人に ID を発行し、最初の人�
     { email: "me@example.com", role: "admin", active: 1 },
     { email: "other@example.com", role: "member", active: 1 },
   ]);
-  expect(new Set(users.map((u) => u.id)).size).toBe(2);
+  const owners = sqlite.prepare("SELECT user_id FROM projects WHERE id <> 'p3' GROUP BY user_id").all();
+  expect(owners).toEqual([{ user_id: users[0]!.id }]);
+  expect(users[1]!.id).not.toBe(users[0]!.id);
 });
 
 test("ID ができる前のプロジェクトも、できた後のプロジェクトも使える", async () => {

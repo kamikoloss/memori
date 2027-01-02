@@ -400,7 +400,8 @@ header .button {
   flex-wrap: wrap;
   gap: 8px;
 }
-.images h1 {
+.images h1,
+.users h1 {
   margin: 8px 0 16px;
   font-size: 20px;
 }
@@ -413,6 +414,41 @@ header .button {
   flex: none;
   margin: 0 6px 0 0;
   vertical-align: -2px;
+}
+.users ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.users li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.users li + li {
+  border-top: 1px solid var(--line);
+}
+.users li span {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+/* 狭い画面では、ボタンをまとめて次の行に送る */
+.users li div {
+  display: flex;
+  gap: 8px;
+}
+.users small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.users section p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .thumb {
   display: block;
