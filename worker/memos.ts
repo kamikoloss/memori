@@ -124,7 +124,11 @@ export async function addPreview(
       const name = await freeTitle(db, projectId, memo.id, title);
       text = [name, ...text.split("\n").slice(1)].join("\n");
     }
-    if (image) text += `\n[${image}]`;
+    if (image) {
+      // タイトルのすぐ下に置くと、幅いっぱいに見える。URL や文章はその後ろに続く
+      const [name, ...rest] = text.split("\n");
+      text = [name, `[${image}]`, ...rest].join("\n");
+    }
     if (text.length > MAX_TEXT_LENGTH) break;
     const result = await savePage(db, projectId, memo.id, { text, baseVersion: page.version }, onRelink);
     if (result.ok) return titleOf(text);

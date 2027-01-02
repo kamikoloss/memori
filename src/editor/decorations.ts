@@ -61,28 +61,33 @@ abstract class MediaWidget extends WidgetType {
   constructor(
     readonly href: string,
     readonly caret: CaretSide,
+    /** タイトルのすぐ下にあるので、幅いっぱいに広げる */
+    readonly hero = false,
   ) {
     super();
   }
   protected abstract create(view: EditorView): HTMLElement;
 
   override eq(other: MediaWidget) {
-    return other.href === this.href && other.caret === this.caret;
+    return (
+      other.href === this.href && other.caret === this.caret && other.hero === this.hero
+    );
   }
   override toDOM(view: EditorView) {
     const el = this.create(view);
     // クリックしたら、画像は画面に重ねて、動画は URL のリンクと同じように開く
     el.dataset.href = this.href;
-    this.showCaret(el);
+    this.showState(el);
     return el;
   }
   // カーソルが動くたびに画像を読み込み直さないよう、要素はそのまま使う
   override updateDOM(el: HTMLElement) {
     if (el.dataset.href !== this.href) return false;
-    this.showCaret(el);
+    this.showState(el);
     return true;
   }
-  private showCaret(el: HTMLElement) {
+  private showState(el: HTMLElement) {
+    el.classList.toggle("cm-hero", this.hero);
     el.classList.toggle("cm-caret-before", this.caret === "before");
     el.classList.toggle("cm-caret-after", this.caret === "after");
   }
@@ -126,8 +131,9 @@ export class VideoWidget extends MediaWidget {
     readonly id: string,
     href: string,
     caret: CaretSide,
+    hero = false,
   ) {
-    super(href, caret);
+    super(href, caret, hero);
   }
   protected create() {
     const box = document.createElement("span");
@@ -175,12 +181,13 @@ export const linkData = (n: AnyLinkNode): Record<string, string> =>
     ? { "data-page": n.title }
     : { "data-page": n.title ?? "", "data-project": n.project };
 
-/** head はカーソルの位置。フォーカスがなければ -1 */
+/** head はカーソルの位置。フォーカスがなければ -1。heroAt にある画像と動画は、幅いっぱいに広げる */
 function decorateInline(
   nodes: InlineNode[],
   raw: boolean,
   head: number,
   out: Range<Decoration>[],
+  heroAt = -1,
 ) {
   const syntax = (from: number, to: number) => {
     if (from < to) out.push((raw ? syntaxMark : hidden).range(from, to));
@@ -221,10 +228,11 @@ function decorateInline(
         if (n.from < head && head < n.to) syntax(n.from, n.to);
         else {
           const caret = head === n.from ? "before" : head === n.to ? "after" : null;
+          const hero = n.from === heroAt;
           const widget =
             n.type === "image"
-              ? new ImageWidget(n.src, caret)
-              : new VideoWidget(n.id, n.href, caret);
+              ? new ImageWidget(n.src, caret, hero)
+              : new VideoWidget(n.id, n.href, caret, hero);
           out.push(Decoration.replace({ widget }).range(n.from, n.to));
         }
         break;
@@ -290,7 +298,8 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
       if (kind === "text" || kind === "quote") {
         const bodyFrom = line.from + indent;
         if (kind === "quote" && !raw) out.push(hidden.range(bodyFrom, bodyFrom + 1));
-        decorateInline(parseInline(line.text.slice(indent), bodyFrom), raw, head, out);
+        const heroAt = line.number === 2 && kind === "text" && !indent ? line.from : -1;
+        decorateInline(parseInline(line.text.slice(indent), bodyFrom), raw, head, out, heroAt);
       }
     }
   }

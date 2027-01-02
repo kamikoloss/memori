@@ -167,6 +167,21 @@
   object-fit: cover;
 }
 
+/* タイトルのすぐ下の画像と動画。高さの上限は 16:9 がちょうど収まる大きさで、はみ出す分は切り取る */
+.cm-image.cm-hero,
+.cm-video.cm-hero {
+  width: 100%;
+  max-height: 428px;
+}
+.cm-image.cm-hero {
+  object-fit: cover;
+}
+/* 大きさが分からない間は、共有で入る代表画像に多い比率で空けておく */
+.cm-image-loading.cm-hero {
+  min-height: 0;
+  aspect-ratio: 1200 / 630;
+}
+
 /* 画像と動画の前後にあるカーソル。影で描くので、行の大きさは変わらない */
 .cm-editor:not([data-composing]) .cm-caret-before {
   box-shadow:
