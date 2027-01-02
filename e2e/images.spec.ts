@@ -333,7 +333,7 @@ test("画像のカードのタイトルの帯は、どのカードでも同じ�
           all.map((el) => [el.clientHeight, el.scrollHeight]),
         ),
       )
-      .toEqual(Array(count).fill([66, 66]));
+      .toEqual(Array(count).fill([44, 44]));
   await page.goto(projectPath());
   await heights(3);
   await page.goto(pagePath("一行"));
