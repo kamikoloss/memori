@@ -22,30 +22,38 @@ export function Cards({ project, pages, featured }: Props) {
           key={p.id}
           className={featured && titleKey(p.title) === projectKey(project) ? "featured" : undefined}
         >
-          <Link href={pagePath("project" in p ? p.project : project, p.title)} className="card">
-            {"project" in p && <small>{p.project}</small>}
-            <strong>{p.title}</strong>
-            <Preview page={p} />
-          </Link>
+          <Card project={project} page={p} />
         </li>
       ))}
     </ul>
   );
 }
 
-/** 画像や動画があれば画像を、なければ抜粋を出す。消された画像なども抜粋にする */
-function Preview({ page: { image, excerpt } }: { page: PageCard }) {
+/** 画像や動画があれば全面に敷いてタイトルを重ね、なければ抜粋を出す。消された画像なども抜粋にする */
+function Card({ project, page }: { project: string; page: PageCard | OtherCard }) {
   const [broken, setBroken] = useState<string | null>(null);
-  if (!image || image === broken) return <span>{excerpt}</span>;
-  const img = (
-    <img
-      src={image}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setBroken(image)}
-    />
+  const image = page.image === broken ? null : page.image;
+  const other = "project" in page ? page.project : null;
+  return (
+    <Link href={pagePath(other ?? project, page.title)} className={image ? "card cover" : "card"}>
+      <div className="card-title">
+        {other !== null && <small>{other}</small>}
+        <strong>{page.title}</strong>
+      </div>
+      {image ? (
+        <span className={isVideoThumbnail(image) ? "video" : undefined}>
+          <img
+            src={image}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setBroken(image)}
+          />
+        </span>
+      ) : (
+        <span>{page.excerpt}</span>
+      )}
+    </Link>
   );
-  return isVideoThumbnail(image) ? <span className="video">{img}</span> : img;
 }

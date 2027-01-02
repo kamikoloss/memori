@@ -147,14 +147,21 @@ section h2 {
 .card:hover {
   border-color: var(--accent);
 }
-.card strong {
+.card-title {
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
-  max-height: 3em;
+  gap: 6px;
+}
+.card strong {
+  /* 2行まで。入りきらなければ … を付ける */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 14px;
   overflow: hidden;
 }
 .card small {
-  flex-shrink: 0;
   color: var(--muted);
   font-size: 12px;
   overflow: hidden;
@@ -165,23 +172,36 @@ section h2 {
   color: var(--muted);
   white-space: pre-line;
 }
-.card img {
-  flex: 1;
-  min-height: 0;
-  object-fit: contain;
+/* 画像を全面に敷いたカード。どんな画像でもタイトルが読めるよう、背景色の帯を挟む */
+.card.cover {
+  position: relative;
+  padding: 0;
+}
+.cover .card-title {
+  gap: 2px;
+  z-index: 1;
+  /* 上は、画像のないカードとタイトルの高さをそろえる */
+  padding: 12px 12px 8px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(6px);
+}
+.cover small {
+  color: inherit;
+}
+.cover > span {
+  position: absolute;
+  inset: 0;
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 /* 動画のサムネイル。画像と区別できるよう、再生の印を重ねる */
 .video {
   display: inline-flex;
   position: relative;
   overflow: hidden;
-}
-.card .video {
-  flex: 1;
-  min-height: 0;
-}
-.card .video img {
-  min-width: 0;
 }
 .video::before,
 .video::after {
@@ -203,6 +223,11 @@ section h2 {
   border: solid transparent;
   border-width: 9px 0 9px 15px;
   border-left-color: #fff;
+}
+/* 帯に隠れないように下げる */
+.cover .video::before,
+.cover .video::after {
+  top: 68%;
 }
 .empty {
   padding: 48px 0;
