@@ -46,19 +46,29 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await expect(page.locator(".card strong")).toHaveText(["予定"]);
 });
 
-test("画面を切り替えても、ヘッダーの位置と高さ、中身の幅は変わらない", async ({ page }) => {
+test("画面を切り替えても、ヘッダーは動かず、ページの一覧だけが画面いっぱいに広がる", async ({ page }) => {
   await createPage(page.request, `長い\n${"行\n".repeat(80)}`);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 700 });
     const boxes = [];
+    const inner = [];
     for (const path of ["/", projectPath(), pagePath("長い"), `${projectPath()}?settings`]) {
       await page.goto(path);
       await expect(page.locator("main")).not.toBeEmpty();
-      const header = (await page.locator("header").boundingBox())!;
       const main = (await page.locator("main").boundingBox())!;
-      expect([main.x, main.width]).toEqual([header.x, header.width]);
-      boxes.push([header, await page.locator(".logo").boundingBox()]);
+      const full = await page.evaluate(() => document.body.clientWidth);
+      expect(main.width).toBe(path === projectPath() ? full : Math.min(full, 760));
+      const { y, height } = (await page.locator("header").boundingBox())!;
+      boxes.push([y, height, await page.locator(".logo").boundingBox()]);
+      // プロジェクトの一覧には、検索欄と設定が無い
+      if (path !== "/") {
+        inner.push([
+          await page.locator(".page-box").boundingBox(),
+          await page.locator(".settings").boundingBox(),
+        ]);
+      }
     }
+    expect(inner).toEqual(Array(inner.length).fill(inner[0]));
     expect(boxes).toEqual(Array(boxes.length).fill(boxes[0]));
   }
 });

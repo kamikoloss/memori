@@ -18,14 +18,19 @@ body {
   color: var(--text);
   font-family: system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
 }
-/* ヘッダーも中身も、どの画面でもこの幅にする */
+/* ページの一覧だけは画面いっぱいに広げ、ほかはこの幅にそろえる */
 #root {
   max-width: 760px;
   min-height: 100vh;
   margin: 0 auto;
 }
+#root:has(> .wide) {
+  max-width: none;
+}
 @media (min-width: 800px) {
-  #root {
+  #root:has(> main:not(.wide)) {
+    /* 左右の線の分 */
+    max-width: 762px;
     border: solid var(--line);
     border-width: 0 1px;
   }
@@ -44,7 +49,8 @@ header {
   grid-template: 32px / minmax(0, 1fr) minmax(0, 300px) auto;
   align-items: center;
   column-gap: 16px;
-  padding-block: 10px;
+  /* 一覧で画面いっぱいに広がっても、中身はほかの画面と同じ所に置く */
+  padding: 10px max(20px, calc((100% - 720px) / 2));
   font-size: 14px;
   border-bottom: 1px solid var(--line);
 }

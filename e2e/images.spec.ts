@@ -169,7 +169,7 @@ test("画像と動画の前後にカーソルがあるときだけ、太い線�
 
   await page.keyboard.press("Backspace");
   await expect(video).toHaveClass(/cm-caret-after/);
-  await page.getByPlaceholder("検索または新規作成").focus();
+  await page.getByRole("searchbox").focus();
   await expect(caret).toHaveCount(0);
 });
 
