@@ -162,7 +162,7 @@ function PageEditor({
       onReady: sessionAlive,
       onUnreachable: () => {
         // WebSocket では理由が分からないので、ログインの期限とプロジェクトの有無を API で確かめる
-        api.getProject(project).catch((e) => {
+        api.checkProject(project).catch((e) => {
           if (!(e instanceof ApiError && e.status === 404)) return;
           created.stop();
           setEnded("project");

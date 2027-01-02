@@ -20,12 +20,9 @@ export function ProjectSettings({ project, onChange }: Props) {
   const [typed, setTyped] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pageCount, setPageCount] = useState<number | null>(null);
 
   useEffect(() => {
     document.title = `設定 - ${project}`;
-    // 件数が分からなくても、変更と削除はできる
-    api.getProject(project).then((info) => setPageCount(info.pageCount), () => {});
   }, [project]);
 
   const rename = async (e: FormEvent) => {
@@ -102,8 +99,7 @@ export function ProjectSettings({ project, onChange }: Props) {
         <p id="delete-note">
           確認のため「{project}」と入力してください。
           <br />
-          {pageCount ? `中にある ${pageCount} 件のページと、画像も` : "中にあるページと画像も"}
-          すべて消えます。元に戻せません。
+          すべてのページが消えます。
         </p>
         {deleteError && <p role="alert">{deleteError}</p>}
       </form>

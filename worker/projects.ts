@@ -54,14 +54,6 @@ export async function createProject(
   return meta.changes ? { name } : null;
 }
 
-export async function countPages(db: D1Database, id: string): Promise<number> {
-  const row = await db
-    .prepare("SELECT count(*) AS n FROM pages WHERE project_id = ?1")
-    .bind(id)
-    .first<{ n: number }>();
-  return row?.n ?? 0;
-}
-
 /** 同じ名前がほかで使われていたら null を返す。続けて settleProject でリンク元を書き換える */
 export async function renameProject(
   db: D1Database,
