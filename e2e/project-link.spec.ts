@@ -162,7 +162,7 @@ test("リンク元が多くて途中で止まっても、プロジェクトの�
   const res = await request.patch(api("", work), { data: { name: next } });
   expect(await res.json()).toEqual({ name: next, more: true });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: next })).toBeVisible();
+  await expect(page.getByRole("link", { name: next, exact: true })).toBeVisible();
   const texts = await Promise.all(titles.map((t) => fetchText(page, t)));
   expect(texts).toEqual(titles.map((t) => `${t}\n[/${next}]`));
 });

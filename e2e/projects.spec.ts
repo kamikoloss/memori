@@ -38,11 +38,11 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
   await expect(page.getByText("まだページがありません")).toBeVisible();
 
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
-  await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("link")).toHaveText([
+  await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("listitem")).toHaveText([
     diary,
     work,
   ]);
-  await page.getByRole("link", { name: diary }).click();
+  await page.getByRole("link", { name: diary, exact: true }).click();
   await expect(page.locator(".card strong")).toHaveText(["予定"]);
 });
 
@@ -68,7 +68,7 @@ test("狭い画面で名前が長くても、ヘッダーは1行に収まる", a
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto(projectPath(long));
   const header = page.locator("header");
-  const parts = [".logo", "nav a:not(.logo)", ".page-box", ".settings"];
+  const parts = [".logo", "nav a:not(.logo)", ".page-box"];
   const boxes = [];
   for (const part of parts) boxes.push((await header.locator(part).boundingBox())!);
   const center = boxes.map((box) => box.y + box.height / 2);
@@ -102,7 +102,7 @@ test("リンク、2 hop リンク、補完は、プロジェクトの中だけ�
   await expect(line(page, 1)).toContainText("話の続き");
   await page.getByRole("link", { name: "プロジェクトのトップ" }).click();
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
-  await page.getByRole("link", { name: projectPath().slice(1) }).click();
+  await page.getByRole("link", { name: projectPath().slice(1), exact: true }).click();
   await page.getByRole("link", { name: "こちら" }).click();
   await line(page, 2).click();
   await page.keyboard.type("[話");
@@ -140,8 +140,14 @@ test("名前を変えると URL も変わり、ページはそのまま残る", 
   await createPage(page.request, "残るページ\n中身");
   const taken = await createProject(page.request);
   const next = unique("改名");
+  // 設定は、プロジェクトの一覧からだけ開ける
   await page.goto(projectPath());
-  await page.getByRole("link", { name: "設定" }).click();
+  await expect(page.getByRole("link", { name: "残るページ" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "設定" })).toHaveCount(0);
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
+  await page.getByRole("link", { name: `${projectPath().slice(1)} の設定` }).click();
+  await expect(page).toHaveURL(`${projectPath()}?settings`);
+  await expect(page.getByRole("link", { name: "プロジェクトの一覧" })).toBeVisible();
   const name = page.getByLabel("プロジェクト名");
   const submit = page.getByRole("button", { name: "変更する" });
   await expect(submit).toBeDisabled();
@@ -182,7 +188,7 @@ test("名前を入力して確かめてから、中のページごと削除す�
   await submit.click();
 
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("link")).toHaveText([kept]);
+  await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("listitem")).toHaveText([kept]);
   expect((await request.get(api("/pages"))).status()).toBe(404);
   const { pages } = await (await request.get(api("/pages", kept))).json();
   expect(pages.map((p: { title: string }) => p.title)).toEqual(["残る"]);
