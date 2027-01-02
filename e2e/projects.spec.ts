@@ -188,7 +188,7 @@ test("名前を入力して確かめてから、中のページごと削除す�
   await createPage(request, "残る\n[リンク]", kept);
   await request.get(api("/search?q=a")); // 索引に入れておく
   await page.goto(`${projectPath()}?settings`);
-  await expect(page.getByText("すべてのページが消えます。")).toBeVisible();
+  await expect(page.getByText("すべてのページと画像が消えます。")).toBeVisible();
   const submit = page.getByRole("button", { name: "削除する" });
   await page.getByLabel("プロジェクトを削除").fill("違う名前");
   await expect(submit).toBeDisabled();

@@ -99,7 +99,7 @@ export function ProjectSettings({ project, onChange }: Props) {
         <p id="delete-note">
           確認のため「{project}」と入力してください。
           <br />
-          すべてのページが消えます。
+          すべてのページと画像が消えます。
         </p>
         {deleteError && <p role="alert">{deleteError}</p>}
       </form>
