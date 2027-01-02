@@ -178,15 +178,22 @@ section h2 {
   padding: 0;
 }
 .cover .card-title {
+  justify-content: center;
   gap: 2px;
   z-index: 1;
-  /* 上は、画像のないカードとタイトルの高さをそろえる */
-  padding: 12px 12px 8px;
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(6px);
+  /* 画像の見える範囲がそろうよう、タイトルの長さや大きさによらず2行分にする */
+  height: 66px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  backdrop-filter: blur(2px);
 }
 .cover small {
   color: inherit;
+}
+/* 帯に1行しか入らないもの */
+.cover small + strong,
+.featured .cover strong {
+  -webkit-line-clamp: 1;
 }
 .cover > span {
   position: absolute;
@@ -227,7 +234,7 @@ section h2 {
 /* 帯に隠れないように下げる */
 .cover .video::before,
 .cover .video::after {
-  top: 68%;
+  top: 70%;
 }
 .empty {
   padding: 48px 0;

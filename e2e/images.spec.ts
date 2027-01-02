@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page } from "@playwright/test";
-import { api, createPage, fetchText, line, pagePath, projectPath, signIn, test } from "./helpers";
+import { api, createPage, createProject, fetchText, line, pagePath, projectPath, signIn, test } from "./helpers";
 
 /** 1x1 の PNG */
 const PNG =
@@ -312,6 +312,33 @@ test("一覧、関連ページ、検索結果のカードに画像を出し、�
   await expect.poll(() => fetchText(page, "写真")).not.toContain(path);
   await page.goto(projectPath());
   await expect(card).toContainText("説明文");
+});
+
+test("画像のカードのタイトルの帯は、どのカードでも同じ高さにする", async ({ page }) => {
+  const headers = { "Content-Type": "image/png" };
+  const res = await page.request.post(api("/images"), { headers, data: file().buffer });
+  const image = `[${(await res.json()).path}]`;
+  const project = decodeURIComponent(projectPath().slice(1));
+  const long = "とても長くて二行を超えてしまうタイトル".repeat(3);
+  await createPage(page.request, `一行\n${image}`);
+  await createPage(page.request, `${long}\n${image}`);
+  await createPage(page.request, `${project}\n${image}`);
+  const other = await createProject(page.request);
+  await createPage(page.request, `${long}別\n${image}\n[/${project}/一行]`, other);
+
+  const heights = (count: number) =>
+    expect
+      .poll(() =>
+        page.locator(".cover .card-title").evaluateAll((all) =>
+          all.map((el) => [el.clientHeight, el.scrollHeight]),
+        ),
+      )
+      .toEqual(Array(count).fill([66, 66]));
+  await page.goto(projectPath());
+  await heights(3);
+  await page.goto(pagePath("一行"));
+  await expect(page.locator(".cover small")).toHaveText(other);
+  await heights(1);
 });
 
 test("アップロードに失敗したら知らせ、本文は変えない", async ({ page }) => {
