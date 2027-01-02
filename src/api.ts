@@ -1,6 +1,10 @@
 import type { Memo, MemoResponse } from "./memo";
+import type { PublishMode } from "./public";
 import type {
   PageListResponse,
+  PagePublish,
+  ProjectPublish,
+  PublishProgress,
   PageResponse,
   Me,
   Project,
@@ -49,6 +53,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/**
+ * 公開側への書き出しを、終わるまで続ける。終われば true。
+ * 途中で止まっても、残りは Worker が15分ごとの回で続ける
+ */
+export async function publishAll(): Promise<boolean> {
+  try {
+    for (;;) {
+      const { state } = await api.publish();
+      if (state !== "more") return state === "done";
+    }
+  } catch {
+    return false;
+  }
+}
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
@@ -73,6 +92,16 @@ export const api = {
   renameProject: (project: string, name: string) =>
     request<RenameResponse>(inProject(project, ""), json("PATCH", { name })),
   deleteProject: (project: string) => request<void>(inProject(project, ""), { method: "DELETE" }),
+
+  getProjectPublish: (project: string) => request<ProjectPublish>(inProject(project, "/publish")),
+  setProjectPublish: (project: string, mode: PublishMode) =>
+    request<ProjectPublish>(inProject(project, "/publish"), json("PUT", { mode })),
+  getPagePublish: (project: string, id: string) =>
+    request<PagePublish>(inProject(project, `/pages/${id}/publish`)),
+  setPageSelected: (project: string, id: string, selected: boolean) =>
+    request<PagePublish>(inProject(project, `/pages/${id}/publish`), json("PUT", { selected })),
+  /** 公開側への書き出しを1回分進める */
+  publish: () => request<PublishProgress>("/publish", { method: "POST" }),
 
   listImages: () => request<ProjectImages[]>("/images"),
   deleteImages: (paths: string[]) => request<void>("/images/delete", json("POST", { paths })),

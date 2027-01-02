@@ -318,6 +318,7 @@ section h2 {
 .page-buttons > span:not(:has(> :not([hidden]))) {
   display: none;
 }
+.page-buttons > a,
 .page-buttons button {
   position: relative;
   background: var(--bg);
@@ -325,6 +326,7 @@ section h2 {
   touch-action: manipulation;
 }
 .page-buttons > button,
+.page-buttons > a,
 .page-menu > button,
 .cm-link-button {
   display: grid;
@@ -347,7 +349,12 @@ section h2 {
   bottom: calc(100% + 8px);
   white-space: nowrap;
 }
+.page-menu > div button + button {
+  margin-top: 8px;
+}
 .page-menu > div button {
+  display: block;
+  width: 100%;
   padding-block: 9px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
@@ -366,6 +373,7 @@ section h2 {
 @media (pointer: coarse) {
   /* 見た目より広い範囲で押せるようにする */
   .page-buttons > button::after,
+  .page-buttons > a::after,
   .page-menu > button::after,
   .cm-link-button::after {
     content: "";
@@ -531,8 +539,15 @@ header .button {
   max-width: 440px;
   gap: 8px;
 }
-.form .add-box {
+.form .add-box,
+.form .kinds {
   gap: 0;
+}
+.form p:empty {
+  display: none;
+}
+.form p {
+  overflow-wrap: anywhere;
 }
 @media (max-width: 640px) {
   header {
@@ -725,6 +740,10 @@ header .button {
 }
 .kinds button:first-child {
   border-radius: 6px 0 0 6px;
+}
+.kinds button:not(:first-child, :last-child) {
+  margin-left: -1px;
+  border-radius: 0;
 }
 .kinds button:last-child {
   margin-left: -1px;

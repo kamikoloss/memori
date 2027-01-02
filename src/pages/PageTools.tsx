@@ -27,6 +27,11 @@ interface Props {
   onImage: () => void;
   onTable: () => void;
   onRemove: () => void;
+  /** 公開するページに選んでいるか。選択公開のプロジェクトでなければ null */
+  selected: boolean | null;
+  onSelect: (selected: boolean) => void;
+  /** 公開側の URL。公開していなければ null */
+  publicUrl: string | null;
   /** 保存の状態やエラー。ボタンの横に出す */
   children: ReactNode;
 }
@@ -39,6 +44,9 @@ export function PageTools({
   onImage,
   onTable,
   onRemove,
+  selected,
+  onSelect,
+  publicUrl,
   children,
 }: Props) {
   const bar = useRef<HTMLDivElement>(null);
@@ -83,6 +91,21 @@ export function PageTools({
       <div className="page-note">{children}</div>
       <div className="page-buttons" role="group" aria-label="ページの操作" onMouseDown={keepFocus}>
         <span ref={linkSlot} />
+        {publicUrl && (
+          <a
+            href={publicUrl}
+            target="_blank"
+            rel="noopener"
+            className="button"
+            aria-label="公開中のページを開く"
+            title="公開中。押すと、公開しているページを開きます"
+          >
+            <Icon>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18" />
+            </Icon>
+          </a>
+        )}
         <button type="button" aria-label="画像を追加" title="画像を追加" disabled={disabled} onClick={onImage}>
           <Icon>
             <rect x="3" y="4.5" width="18" height="15" rx="2" />
@@ -111,6 +134,17 @@ export function PageTools({
           </button>
           {shown && (
             <div>
+              {selected !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onSelect(!selected);
+                  }}
+                >
+                  {selected ? "公開をやめる" : "だれでも読めるように公開"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

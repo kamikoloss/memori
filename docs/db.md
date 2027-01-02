@@ -41,6 +41,7 @@ erDiagram
 | `name_key` | 大文字小文字の違いを無視して照合するためのキー。ほかの人のものとも重複しない |
 | `user_id` | 持ち主の `users.id`。DB の外部キーにはなっていない |
 | `link_keys` | 名前を変えたあと、リンク元の書き換えが終わっていない以前の `name_key`(JSON の配列) |
+| `publish` | 公開の範囲。`private`(初めの値)、`selected`(`pages.selected` が 1 のページだけ)、`public` |
 | `created_at` | 作った時刻 |
 
 ## pages
@@ -56,6 +57,7 @@ erDiagram
 | `image` | 本文の最初の画像の URL。無ければ空 |
 | `version` | 保存のたびに 1 増える。古い内容での上書きを防ぐために使う |
 | `link_titles` | リンク元の本文に残っている可能性のある、このページの名前(JSON の配列)。今の名前だけなら、書き換えは終わっている |
+| `selected` | 1 なら、`projects.publish` が `selected` のときに公開する |
 | `created_at` `updated_at` | 作った時刻と、最後に保存した時刻 |
 
 ## links
@@ -118,6 +120,20 @@ erDiagram
 |---|---|
 | `page_id` | ページの ID。まだ `pages` に無いこともあるので、外部キーにはしていない |
 | `files` | ファイル名を改行でつないだもの |
+
+## published
+
+公開用のバケット(`memori-public`)に置いたもの。置く前に行を作り、消した後に行を消すので、バケットにあるものは必ずここに載っている。
+
+| 列 | 中身 |
+|---|---|
+| `key` | バケットでのキー。`プロジェクト名/ページ名`、`プロジェクト名`(一覧)、`assets/ファイル名` |
+| `hash` | 何から作ったか。変わっていれば作り直す。空は、置いている途中 |
+| `files` | ページが使っている画像の、`memori-files` でのキー(JSON の配列) |
+
+## publish_lock
+
+書き出しを同時に1つしか動かさないための印。行は1つだけで、`until` の時刻までは `token` の書き出しが動いている。
 
 ## memos
 

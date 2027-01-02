@@ -17,6 +17,10 @@ export default defineConfig({
         migrations_dir: "migrations",
       },
     ],
-    r2_buckets: [{ binding: "FILES", bucket_name: "memori-files" }],
+    r2_buckets: [
+      { binding: "FILES", bucket_name: "memori-files" },
+      // 誰でも読める。公開するページと、その画像だけを置く(worker/publish.ts)
+      { binding: "PUBLIC", bucket_name: "memori-public" },
+    ],
   },
 });

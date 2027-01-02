@@ -1,5 +1,7 @@
 /** ブラウザと Worker の間でやりとりするデータ */
 
+import type { PublishMode } from "./public";
+
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_TEXT_LENGTH = 500_000;
 
@@ -39,6 +41,30 @@ export interface Project {
 export interface RenameResponse extends Project {
   /** リンク元の書き換えが残っている。同じ名前をもう一度送ると続きをする */
   more: boolean;
+}
+
+interface PublishState {
+  /** プロジェクトの公開の範囲 */
+  mode: PublishMode;
+  /** 公開側の URL。公開していなければ null */
+  url: string | null;
+  /** もう書き出してあり、url で読める */
+  live: boolean;
+}
+
+export interface ProjectPublish extends PublishState {
+  /** 公開しているページの数 */
+  pages: number;
+}
+
+export interface PagePublish extends PublishState {
+  /** mode が selected のときに公開するページか */
+  selected: boolean;
+}
+
+/** 公開側への書き出しの残りがあるか。later は、次の15分ごとの回で反映する */
+export interface PublishProgress {
+  state: "done" | "more" | "later";
 }
 
 export interface ImageInfo {

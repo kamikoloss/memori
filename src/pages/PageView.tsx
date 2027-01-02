@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, api, sessionAlive } from "../api";
+import { ApiError, api, publishAll, sessionAlive } from "../api";
 import { Editor, type EditorHandle } from "../editor/Editor";
 import { IMAGE_TYPES } from "../image";
+import { PUBLISH_MINUTES } from "../public";
 import { navigate, pagePath, projectPath, replacePath, setLeaveGuard } from "../router";
 import { extractLinks, titleOf } from "../syntax";
-import type { OtherCard, Page, Related } from "../types";
+import type { OtherCard, Page, PagePublish, Related } from "../types";
 import { Cards } from "./Cards";
 import { connectPage } from "./connect";
 import { PageTools } from "./PageTools";
@@ -129,6 +130,35 @@ function PageEditor({
   const uploading = useRef(false);
   const [imageError, setImageError] = useState("");
 
+  const [publish, setPublish] = useState<PagePublish | null>(null);
+  const [publishNote, setPublishNote] = useState("");
+  const [name, setName] = useState(page.title);
+
+  // 名前が変わると、公開側の URL も変わる
+  useEffect(() => {
+    if (!exists) return;
+    let stale = false;
+    // 分からなくても、編集はできる
+    api.getPagePublish(project, page.id).then((next) => stale || setPublish(next), () => {});
+    return () => {
+      stale = true;
+    };
+  }, [project, page.id, exists, name]);
+
+  const select = async (selected: boolean) => {
+    setPublishNote(selected ? "公開しています…" : "公開をやめています…");
+    try {
+      // 打ったばかりの内容も公開に含める
+      await session.flush();
+      setPublish(await api.setPageSelected(project, page.id, selected));
+      const done = await publishAll();
+      setPublish(await api.getPagePublish(project, page.id));
+      setPublishNote(done ? "" : `${PUBLISH_MINUTES}分ほどで反映されます`);
+    } catch {
+      setPublishNote("公開の設定を変えられませんでした");
+    }
+  };
+
   const [session] = useState(() => {
     const created: PageSession = new PageSession({
       page,
@@ -149,6 +179,7 @@ function PageEditor({
         if (title !== savedTitle.current) removeTitle(project, savedTitle.current);
         addTitles(project, [...extractLinks(created.text.toString().split("\n")), title]);
         savedTitle.current = title;
+        setName(title);
         document.title = `${title} - ${project}`;
         replacePath(pagePath(project, title));
       },
@@ -267,8 +298,12 @@ function PageEditor({
         onImage={() => fileInput.current?.click()}
         onTable={() => editorRef.current?.insertTable()}
         onRemove={remove}
+        selected={publish?.mode === "selected" ? publish.selected : null}
+        onSelect={select}
+        publicUrl={publish?.live ? publish.url : null}
       >
         <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
+        {publishNote && <p role="status">{publishNote}</p>}
         {imageError && <p role="alert">{imageError}</p>}
       </PageTools>
       {related.direct.length > 0 && (

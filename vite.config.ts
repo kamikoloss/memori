@@ -11,5 +11,6 @@ export default defineConfig({
     // 単体テストは Worker を起動しない
     !process.env.VITEST && voidPlugin({ persistTo }),
   ],
-  test: { include: ["{src,worker}/**/*.test.ts"] },
+  // 公開用の CSS(worker/publicHtml.ts)は、本物を読み込む
+  test: { include: ["{src,worker}/**/*.test.ts"], css: true },
 });
