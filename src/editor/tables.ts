@@ -37,7 +37,7 @@ import {
   VideoWidget,
 } from "./decorations";
 import { addImages, batches, type ImageHandlers, imagesIn } from "./images";
-import { linkShortcut, overlayParent } from "./link";
+import { linkShortcut, linkSlot } from "./link";
 import {
   cellAt,
   type CellAt,
@@ -404,7 +404,7 @@ class TableView {
         doc,
         extensions: [
           cellLine.of({ kind: named ? "table-start" : "text", indent: 0 }),
-          overlayParent.of(view.dom),
+          linkSlot.of(view.state.facet(linkSlot)),
           tooltips({ parent: view.dom }),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of((own): Record<string, string> => {
