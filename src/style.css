@@ -46,7 +46,7 @@ html {
 header {
   display: grid;
   /* 入力欄が無い画面でも高さを変えない */
-  grid-template: 32px / minmax(0, 1fr) minmax(0, 300px) auto;
+  grid-template: 32px / minmax(0, 1fr) minmax(0, 300px);
   align-items: center;
   column-gap: 16px;
   /* 一覧で画面いっぱいに広がっても、中身はほかの画面と同じ所に置く */
@@ -427,7 +427,8 @@ header .button {
 }
 .projects a {
   display: block;
-  padding: 16px;
+  /* 右は、設定のアイコンの分を空ける */
+  padding: 16px 50px 16px 16px;
   border: 1px solid var(--border);
   border-radius: 6px;
   color: inherit;
@@ -437,6 +438,26 @@ header .button {
 }
 .projects a:hover {
   border-color: var(--accent);
+}
+.projects li {
+  /* 隣の名前が折り返しても、枠の高さをそろえる */
+  display: grid;
+  position: relative;
+}
+/* プロジェクトの枠の中の右端に重ねる */
+.projects .settings {
+  display: flex;
+  position: absolute;
+  inset: 0 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+.projects .settings:hover {
+  color: var(--text);
 }
 .form p {
   margin: 12px 0 0;
@@ -456,21 +477,10 @@ header .button {
 .form .add-box {
   gap: 0;
 }
-.settings {
-  display: flex;
-  justify-self: end;
-  /* 押せる範囲は広く、絵の右端は本文の端にそろえる */
-  margin-right: -7px;
-  padding: 7px;
-  color: var(--muted);
-}
-.settings:hover {
-  color: var(--text);
-}
 @media (max-width: 640px) {
   header {
     /* 長いプロジェクト名は省略し、入力欄は案内の文字が入る幅を残す */
-    grid-template-columns: minmax(0, auto) minmax(192px, 1fr) auto;
+    grid-template-columns: minmax(0, auto) minmax(192px, 1fr);
     column-gap: 8px;
   }
 }

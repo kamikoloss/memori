@@ -1,9 +1,19 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, api } from "../api";
+import { GearIcon } from "../GearIcon";
 import { Link } from "../Link";
 import { PlusIcon } from "../PlusIcon";
 import { normalizeProjectName, projectNameError } from "../project";
-import { HELP_PATH, IMAGES_PATH, KEYS_PATH, MEMO_PATH, navigate, projectPath, USERS_PATH } from "../router";
+import {
+  HELP_PATH,
+  IMAGES_PATH,
+  KEYS_PATH,
+  MEMO_PATH,
+  navigate,
+  projectPath,
+  settingsPath,
+  USERS_PATH,
+} from "../router";
 import type { Project } from "../types";
 
 interface Props {
@@ -44,6 +54,14 @@ export function ProjectList({ projects, admin, onCreate }: Props) {
           {projects.map((p) => (
             <li key={p.name}>
               <Link href={projectPath(p.name)}>{p.name}</Link>
+              <Link
+                href={settingsPath(p.name)}
+                className="settings"
+                aria-label={`${p.name} の設定`}
+                title="プロジェクトの設定"
+              >
+                <GearIcon />
+              </Link>
             </li>
           ))}
         </ul>
