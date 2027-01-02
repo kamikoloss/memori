@@ -44,7 +44,8 @@ function openRoom(ctx: Context, projectId: string, isNew: boolean): Promise<Page
         find: () => getPage(env.DB, projectId, id),
         save: async (body) => {
           const result = await savePage(env.DB, projectId, id, body, notifyRelinked(env.DB));
-          await closeRemoved(ctx);
+          // 保存はできているので、ここで失敗しても保存の失敗にはしない
+          await closeRemoved(ctx).catch(console.error);
           return result;
         },
         peers: () => [...controller.getConnections()],
