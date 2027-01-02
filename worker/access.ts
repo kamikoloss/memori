@@ -4,8 +4,9 @@ import { decode, verifyWithJwks } from "hono/jwt";
 import { parse } from "hono/utils/cookie";
 import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import type { CloudEnv } from "void";
+import { findUser, type User } from "./users.ts";
 
-/** userId は、Cloudflare Access でログインした人のメールアドレス */
+/** userId は users の id */
 export type AppEnv = { Bindings: CloudEnv["Bindings"]; Variables: { userId: string } };
 
 // どちらも秘密ではない。Access アプリを作り直したら AUDIENCE も変わる
@@ -48,22 +49,43 @@ async function accessUser(token: string | null): Promise<string | null> {
   }
 }
 
+const LOCAL_ADMIN = "dev@localhost";
+
 /**
  * 手元では Access を通らないので、決まった人として扱う。テストは dev_user で人を切り替える。
  * 公開先のホスト名が localhost になることはないので、本番でここを通ることはない
  */
-function localUser(request: Request): string | null {
+async function localUser(request: Request, db: D1Database): Promise<string | null> {
   if (new URL(request.url).hostname !== "localhost") return null;
-  return parse(request.headers.get("Cookie") ?? "").dev_user ?? "dev@localhost";
+  const email = parse(request.headers.get("Cookie") ?? "").dev_user ?? LOCAL_ADMIN;
+  if (!(await findUser(db, email))) {
+    await db
+      .prepare(
+        `INSERT INTO users (id, email, role, created_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (email) DO NOTHING`,
+      )
+      .bind(crypto.randomUUID(), email, email === LOCAL_ADMIN ? "admin" : "member", Date.now())
+      .run();
+  }
+  return email;
 }
 
-/** Access の設定が外れても誰でも読み書きできる状態にならないよう、トークンを必ず確かめる */
-export const userOf = async (request: Request): Promise<string | null> =>
-  localUser(request) ?? (await accessUser(request.headers.get("Cf-Access-Jwt-Assertion")));
+/**
+ * 使ってよい人か確かめる。Access の設定が外れても誰でも読み書きできる状態にならないよう、トークンを必ず見る。
+ * Access のログインは外した後も残るので、DB も毎回見る。ログインしていなければ 401、使えない人なら 403 を返す
+ */
+export async function authenticate(request: Request, db: D1Database): Promise<User | 401 | 403> {
+  const email =
+    (await localUser(request, db)) ??
+    (await accessUser(request.headers.get("Cf-Access-Jwt-Assertion")));
+  if (!email) return 401;
+  return (await findUser(db, email)) ?? 403;
+}
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  const userId = await userOf(c.req.raw);
-  if (!userId) throw new HTTPException(401, { message: "ログインが必要です" });
-  c.set("userId", userId);
+  const user = await authenticate(c.req.raw, c.env.DB);
+  if (user === 401) throw new HTTPException(401, { message: "ログインが必要です" });
+  if (user === 403) throw new HTTPException(403, { message: "このアカウントでは使えません" });
+  c.set("userId", user.id);
   await next();
 });

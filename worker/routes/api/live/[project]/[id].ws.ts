@@ -2,7 +2,7 @@ import type { CloudEnv } from "void";
 import type { DurableObjectStorage } from "void/cloudflare";
 import { defineRoom, type RoomController } from "void/ws";
 import type { ClientMessage, ServerMessage } from "../../../../../src/live.ts";
-import { userOf } from "../../../../access.ts";
+import { authenticate } from "../../../../access.ts";
 import { getPage, savePage } from "../../../../pages.ts";
 import { findProject } from "../../../../projects.ts";
 import { PageRoom, type Peer, type PeerState } from "../../../../room.ts";
@@ -75,9 +75,10 @@ export default defineRoom({
     if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) {
       return new Response("Forbidden", { status: 403 });
     }
-    const userId = await userOf(ctx.request);
-    if (!userId) return new Response("Unauthorized", { status: 401 });
-    const projectId = UUID_RE.test(id) ? await findProject(ctx.env.DB, userId, project) : null;
+    const user = await authenticate(ctx.request, ctx.env.DB);
+    if (user === 401) return new Response("Unauthorized", { status: 401 });
+    if (user === 403) return new Response("Forbidden", { status: 403 });
+    const projectId = UUID_RE.test(id) ? await findProject(ctx.env.DB, user.id, project) : null;
     if (!projectId) return new Response("Not Found", { status: 404 });
     const page = await ctx.env.DB.prepare("SELECT project_id AS projectId FROM pages WHERE id = ?1")
       .bind(id)

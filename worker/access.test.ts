@@ -3,6 +3,7 @@ import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import { beforeAll, expect, test, vi } from "vitest";
 import { AUDIENCE, ISSUER } from "./access.ts";
 import app from "./index.ts";
+import { createDb } from "./testDb.ts";
 
 // Worker の外では読み込めない部品を使っている
 vi.mock("./rooms.ts", () => ({}));
@@ -10,6 +11,8 @@ vi.mock("./rooms.ts", () => ({}));
 type Key = HonoJsonWebKey & { kid: string; alg: "RS256" };
 let real: Key;
 let fake: Key;
+/** ユーザーの表ができる前から、プロジェクトがある DB */
+const { db, sqlite, migrate } = createDb("0012");
 
 async function createKey(kid: string) {
   const { privateKey, publicKey } = (await crypto.subtle.generateKey(
@@ -28,6 +31,13 @@ async function createKey(kid: string) {
 }
 
 beforeAll(async () => {
+  const addProject = sqlite.prepare(
+    "INSERT INTO projects (id, name, name_key, user_id, created_at) VALUES (?, ?, ?, ?, ?)",
+  );
+  addProject.run("p2", "新しい", "新しい", "me@example.com", 2);
+  addProject.run("p1", "古い", "古い", "me@example.com", 1);
+  addProject.run("p3", "他人", "他人", "other@example.com", 3);
+  migrate("0012");
   const key = await createKey("a");
   real = key.secret;
   fake = (await createKey("a")).secret;
@@ -45,13 +55,18 @@ const claims = () => ({
   exp: Math.floor(Date.now() / 1000) + 60,
 });
 
-/** 無い API は、本人確認を通れば DB に触らず 404 になる */
-const statusWith = async (token?: string, host = "memori.example") =>
-  (
-    await app.request(`https://${host}/api/nothing`, {
-      headers: token ? { "Cf-Access-Jwt-Assertion": token } : {},
-    })
-  ).status;
+const request = async (path: string, token?: string, host = "memori.example", init?: RequestInit) =>
+  app.request(
+    `https://${host}/api${path}`,
+    { ...init, headers: { ...init?.headers, ...(token && { "Cf-Access-Jwt-Assertion": token }) } },
+    { DB: db },
+  );
+
+/** 無い API は、本人確認を通れば 404 になる */
+const statusWith = async (token?: string, host?: string) =>
+  (await request("/nothing", token, host)).status;
+
+const tokenOf = (email: string) => sign({ ...claims(), email }, real, "RS256");
 
 test("Access が署名したトークンだけを通す", async () => {
   expect(await statusWith(await sign(claims(), real, "RS256"))).toBe(404);
@@ -72,4 +87,37 @@ test.each([
 test("手元だけは、トークンなしで使える", async () => {
   expect(await statusWith(undefined, "localhost")).toBe(404);
   expect(await statusWith(undefined, "localhost.example.com")).toBe(401);
+});
+
+test("前からプロジェクトがある人に ID を発行し、最初の人を管理者にする", async () => {
+  const users = sqlite
+    .prepare("SELECT id, email, role, active FROM users WHERE email LIKE '%@example.com' ORDER BY email")
+    .all();
+  expect(users).toMatchObject([
+    { email: "me@example.com", role: "admin", active: 1 },
+    { email: "other@example.com", role: "member", active: 1 },
+  ]);
+  expect(new Set(users.map((u) => u.id)).size).toBe(2);
+});
+
+test("ID ができる前のプロジェクトも、できた後のプロジェクトも使える", async () => {
+  const token = await tokenOf("me@example.com");
+  const res = await request("/projects", token, undefined, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "追加" }),
+  });
+  expect(res.status).toBe(201);
+  const list = await request("/projects", token);
+  expect(await list.json()).toEqual([{ name: "古い" }, { name: "新しい" }, { name: "追加" }]);
+  expect((await request("/projects/古い/pages", token)).status).toBe(200);
+  expect((await request("/projects/他人/pages", token)).status).toBe(404);
+});
+
+test("Access を通れても、ユーザーに無い人と外した人は使えない", async () => {
+  expect(await statusWith(await tokenOf("stranger@example.com"))).toBe(403);
+  const token = await tokenOf("other@example.com");
+  expect(await statusWith(token)).toBe(404);
+  sqlite.exec("UPDATE users SET active = 0 WHERE email = 'other@example.com'");
+  expect(await statusWith(token)).toBe(403);
 });
