@@ -45,7 +45,7 @@ export interface ImageNode extends Range {
   type: "image";
   src: string;
 }
-/** YouTube の動画。URL をそのまま書いたものと、[URL] だけのもの */
+/** YouTube の動画。画像と同じく [URL] と書いたものだけ */
 export interface VideoNode extends Range {
   type: "video";
   id: string;
@@ -154,13 +154,9 @@ export function parseInline(text: string, offset = 0): InlineNode[] {
     } else if (ch === "[") {
       node = parseBracket(text, i, offset);
     } else if (ch === "h" && text.startsWith("http", i)) {
-      const rest = text.slice(i);
-      const from = offset + i;
-      const video = videoAt(rest);
-      const m = URL_RE.exec(rest);
-      if (video) {
-        node = { type: "video", from, to: from + video.url.length, id: video.id, href: video.url };
-      } else if (m) {
+      const m = URL_RE.exec(text.slice(i));
+      if (m) {
+        const from = offset + i;
         const to = from + m[0].length;
         node = { type: "url", from, to, href: m[0], labelFrom: from, labelTo: to };
       }
@@ -403,6 +399,24 @@ export function imageOf(text: string): string | null {
     }
   }
   return null;
+}
+
+/** そのまま書いた YouTube の URL を [ ] で囲み、サムネイルで見えるようにする */
+export function bracketVideos(text: string): string {
+  const lines = text.split("\n");
+  for (const [i, info] of classifyLines(lines).entries()) {
+    const line = lines[i]!;
+    let out = "";
+    let pos = 0;
+    for (const n of leavesIn(inlineOf(line, info))) {
+      const video = n.type === "url" && n.labelFrom === n.from ? videoAt(n.href) : null;
+      if (!video) continue;
+      out += `${line.slice(pos, n.from)}[${video.url}]`;
+      pos = n.from + video.url.length;
+    }
+    lines[i] = out + line.slice(pos);
+  }
+  return lines.join("\n");
 }
 
 /** 本文の最初の URL。画像や動画として見せるものは含めない */

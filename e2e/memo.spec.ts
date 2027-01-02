@@ -51,7 +51,7 @@ test("共有された内容から、1件ずつ新しいページを作り、日�
   const added = page.getByRole("list", { name: "書いたメモ" }).getByRole("link");
   await expect(added).toHaveText(/ \/ 記事 \(2\)$/);
   expect(await fetchText(page, "記事")).toBe("記事\n前からある");
-  expect(await fetchText(page, "記事 (2)")).toBe("記事 (2)\nhttps://youtu.be/dQw4w9WgXcQ");
+  expect(await fetchText(page, "記事 (2)")).toBe("記事 (2)\n[https://youtu.be/dQw4w9WgXcQ]");
   expect(await fetchText(page, DATE)).toBeUndefined();
   await added.click();
   await expect(page.locator(".cm-video")).toHaveCount(1);
