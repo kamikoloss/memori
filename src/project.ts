@@ -1,6 +1,6 @@
 const MAX_NAME_LENGTH = 40;
 /** プロジェクト名は URL の先頭に入るので、ほかの用途の URL と重なるものは使えない */
-const RESERVED = new Set(["api", "assets", "cdn-cgi", "p"]);
+const RESERVED = new Set(["api", "assets", "cdn-cgi", "mcp", "p"]);
 
 export const normalizeProjectName = (name: string) => name.normalize("NFKC").trim();
 export const projectKey = (name: string) => normalizeProjectName(name).toLowerCase();

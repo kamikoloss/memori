@@ -1,7 +1,7 @@
 import { sign } from "hono/jwt";
 import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import { beforeAll, expect, test, vi } from "vitest";
-import { AUDIENCE, ISSUER } from "./access.ts";
+import { AUDIENCE, ISSUER, MCP_AUDIENCE } from "./access.ts";
 import app from "./index.ts";
 import { createDb } from "./testDb.ts";
 
@@ -70,6 +70,7 @@ const tokenOf = (email: string) => sign({ ...claims(), email }, real, "RS256");
 
 test("Access が署名したトークンだけを通す", async () => {
   expect(await statusWith(await sign(claims(), real, "RS256"))).toBe(404);
+  expect(await statusWith(await sign({ ...claims(), aud: [MCP_AUDIENCE] }, real, "RS256"))).toBe(404);
   expect(await statusWith(await sign(claims(), fake, "RS256"))).toBe(401);
   expect(await statusWith()).toBe(401);
   expect(await statusWith("a.b.c")).toBe(401);
