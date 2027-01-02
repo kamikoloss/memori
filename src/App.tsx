@@ -26,7 +26,6 @@ import {
   projectPath,
   queryOf,
   replacePath,
-  settingsPath,
   useLocation,
   USERS_PATH,
 } from "./router";
@@ -133,18 +132,11 @@ export function App() {
     if (unsure) void load();
   }, [unsure, visit, load]);
 
-  // 左上のアイコンは1つ上に戻る。一覧を取得し終わるまでは、URL のプロジェクトがあるものとして扱う
-  const inside = project?.name ?? (projects === null || unsure ? requested : null);
-  // 設定は一覧から開く画面なので、一覧に戻る
-  const top = inside === null || [projectPath(inside), settingsPath(inside)].includes(path);
-  const up = top ? "/" : projectPath(inside);
-  const upLabel = up === "/" ? "プロジェクトの一覧" : "プロジェクトのトップ";
-
   return (
     <>
       <header>
         <nav>
-          <Link href={up} className="logo" aria-label={upLabel} title={upLabel}>
+          <Link href="/" className="logo" aria-label="プロジェクトの一覧" title="プロジェクトの一覧">
             <LogoIcon />
           </Link>
           {project && <Link href={projectPath(project.name)}>{project.name}</Link>}
