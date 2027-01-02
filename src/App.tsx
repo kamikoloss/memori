@@ -13,7 +13,7 @@ import { ProjectList } from "./pages/ProjectList";
 import { ProjectSettings } from "./pages/ProjectSettings";
 import { UserList } from "./pages/UserList";
 import { flushMemos } from "./memos";
-import { projectKey } from "./project";
+import { projectKey, sortProjects } from "./project";
 import {
   currentLocation,
   HELP_PATH,
@@ -100,7 +100,7 @@ export function App() {
       ]);
       setAdmin(me?.role === "admin");
       upgradePath(loaded);
-      setProjects(loaded);
+      setProjects(sortProjects(loaded));
       void flushMemos();
       setLoadedAt(visit);
     } catch (e) {
@@ -162,7 +162,9 @@ export function App() {
             project={project.name}
             projects={projects.map((p) => p.name)}
             onChange={(next) =>
-              setProjects(projects.flatMap((p) => (p !== project ? [p] : next ? [next] : [])))
+              setProjects(
+                sortProjects(projects.flatMap((p) => (p !== project ? [p] : next ? [next] : []))),
+              )
             }
           />
         ) : unsure ? (
@@ -184,7 +186,7 @@ export function App() {
             key={visit}
             projects={projects}
             admin={admin}
-            onCreate={(created) => setProjects([...projects, created])}
+            onCreate={(created) => setProjects(sortProjects([...projects, created]))}
           />
         ))}
     </>

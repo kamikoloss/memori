@@ -1,7 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { R2Bucket } from "void/cloudflare";
-import { projectKey } from "../src/project.ts";
+import { projectKey, sortProjects } from "../src/project.ts";
 import type { Project } from "../src/types.ts";
 import type { AppEnv } from "./access.ts";
 import { deleteImages } from "./images.ts";
@@ -18,6 +18,7 @@ export async function resumeSettling(db: D1Database, userId: string, onRelink: O
   if (row) await settleProject(db, row.id, onRelink);
 }
 
+/** 作った順。以前の URL を最初のプロジェクトで開くのに使うので、並べて見せるときは sortProjects を通す */
 export async function listProjects(db: D1Database, userId: string): Promise<Project[]> {
   const { results } = await db
     .prepare("SELECT name FROM projects WHERE user_id = ?1 ORDER BY created_at, id")
@@ -26,16 +27,16 @@ export async function listProjects(db: D1Database, userId: string): Promise<Proj
   return results;
 }
 
-/** 画像のように、プロジェクトをまたいで扱うときに使う */
+/** 名前順。画像のように、プロジェクトをまたいで扱うときに使う */
 export async function listProjectIds(
   db: D1Database,
   userId: string,
 ): Promise<{ id: string; name: string }[]> {
   const { results } = await db
-    .prepare("SELECT id, name FROM projects WHERE user_id = ?1 ORDER BY created_at, id")
+    .prepare("SELECT id, name FROM projects WHERE user_id = ?1")
     .bind(userId)
     .all<{ id: string; name: string }>();
-  return results;
+  return sortProjects(results);
 }
 
 /** 同じ名前がすでに使われていたら null を返す */

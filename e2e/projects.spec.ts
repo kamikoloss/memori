@@ -41,8 +41,8 @@ test("プロジェクトを作って切り替えられ、ページは別々に�
 
   await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
   await expect(page.getByRole("list", { name: "プロジェクト" }).getByRole("listitem")).toHaveText([
-    diary,
     work,
+    diary,
   ]);
   await page.getByRole("link", { name: diary, exact: true }).click();
   await expect(page.locator(".card strong")).toHaveText(["予定"]);
@@ -136,9 +136,32 @@ test("使えない名前と、使われている名前を断る", async ({ page,
   await expect(page.getByRole("alert")).toHaveText("この名前はすでに使われています");
 });
 
+test("プロジェクトは名前順に並び、作ったり名前を変えたりするとすぐ並べ直す", async ({ page }) => {
+  await signIn(page);
+  const [a, b, c, d] = ["a", "B", "c", "D"].map((name) => unique(name)) as [string, string, string, string];
+  await createProject(page.request, d);
+  await createProject(page.request, b);
+  await page.goto("/");
+  const items = page.getByRole("list", { name: "プロジェクト" }).getByRole("listitem");
+  await expect(items).toHaveText([b, d]);
+
+  await page.getByLabel("新しいプロジェクト").fill(a);
+  await page.getByRole("button", { name: "作る" }).click();
+  await expect(page).toHaveURL(projectPath(a));
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
+  await expect(items).toHaveText([a, b, d]);
+
+  await page.getByRole("link", { name: `${a} の設定` }).click();
+  await page.getByLabel("プロジェクト名").fill(c);
+  await page.getByRole("button", { name: "変更する" }).click();
+  await expect(page).toHaveURL(projectPath(c));
+  await page.getByRole("link", { name: "プロジェクトの一覧" }).click();
+  await expect(items).toHaveText([b, c, d]);
+});
+
 test("以前の URL は、最初のプロジェクトのページを開く", async ({ page }) => {
   await createPage(page.request, "昔のページ\n中身");
-  await createProject(page.request);
+  await createProject(page.request, unique("0")); // 名前順では先に来る
   await page.goto(`/p/${encodeURIComponent("昔のページ")}`);
   await expect(page).toHaveURL(pagePath("昔のページ"));
   await expect(line(page, 1)).toHaveText("中身");
