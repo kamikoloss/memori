@@ -84,6 +84,7 @@ test("ページを削除できる", async ({ page }) => {
   await createPage(page.request, `${title}\n[どこか]`);
   await page.goto(pagePath(title));
   page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "その他の操作" }).click();
   await page.getByRole("button", { name: "ページを削除" }).click();
   await expect(page).toHaveURL(projectPath());
   expect(await fetchText(page, title)).toBeUndefined();

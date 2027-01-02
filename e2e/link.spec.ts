@@ -81,8 +81,8 @@ test.describe("スマホ", () => {
     await line(page, 1).tap();
     await expect(button(page)).toBeInViewport({ ratio: 1 });
     const box = (await button(page).boundingBox())!;
-    const remove = (await page.getByRole("button", { name: "ページを削除" }).boundingBox())!;
-    expect(box.height).toBe(remove.height);
+    const image = (await page.getByRole("button", { name: "画像を追加" }).boundingBox())!;
+    expect([box.width, box.height, box.y]).toEqual([image.width, image.height, image.y]);
 
     // 長押しで文字を選んだ状態
     await page.evaluate(() => {

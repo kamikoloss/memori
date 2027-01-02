@@ -130,6 +130,7 @@ test("ほかの端末でページが削除されたら知らせ、編集を止�
   await phone.keyboard.type("x");
   await expect(line(page, 1)).toContainText("x");
   page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "その他の操作" }).click();
   await page.getByRole("button", { name: "ページを削除" }).click();
   await expect(page).toHaveURL(projectPath());
   await expect(phone.getByRole("alert")).toContainText("削除されました");

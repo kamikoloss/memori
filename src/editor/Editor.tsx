@@ -1,7 +1,7 @@
 import { defaultKeymap } from "@codemirror/commands";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import type { Text } from "yjs";
 import type { PageSession } from "../pages/session";
@@ -10,7 +10,7 @@ import { keepFocusAfterAlt, notationKeymap } from "./commands";
 import { linkInput, type LinkTargets } from "./completion";
 import { type LinkTarget, notation } from "./decorations";
 import { abortUploads, addImages, type ImageHandlers, images } from "./images";
-import { linkShortcut } from "./link";
+import { afterComposition, linkShortcut, linkSlot as linkSlotFacet } from "./link";
 import { insertTable, tableEditing } from "./tables";
 import "./editor.css";
 
@@ -23,6 +23,8 @@ interface Props {
   ref?: Ref<EditorHandle>;
   /** 編集する本文。差し替えるときは key を変える */
   session: PageSession;
+  /** スマホの [ ] ボタンを置く場所 */
+  linkSlot: RefObject<HTMLElement | null>;
   readOnly: boolean;
   /** カーソルがタイトルの行に入った、または離れた */
   onTitleEditing: (titleEditing: boolean) => void;
@@ -39,6 +41,7 @@ const editable = (readOnly: boolean) => [
 export function Editor({
   ref,
   session,
+  linkSlot,
   readOnly,
   onTitleEditing,
   onOpenPage,
@@ -67,7 +70,8 @@ export function Editor({
       if (viewRef.current) addImages(viewRef.current, files, latestImageHandlers.current);
     },
     insertTable: () => {
-      if (viewRef.current) insertTable(viewRef.current);
+      const view = viewRef.current;
+      if (view) afterComposition(view, () => insertTable(view));
     },
   }));
 
@@ -85,6 +89,7 @@ export function Editor({
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
           notation({ openPage: (...args) => handlers.current.onOpenPage(...args) }),
+          linkSlotFacet.of(linkSlot.current!),
           linkShortcut(),
           keepFocusAfterAlt(),
           images(latestImageHandlers.current),
@@ -118,7 +123,7 @@ export function Editor({
       viewRef.current = null;
       view.destroy();
     };
-  }, [session]);
+  }, [session, linkSlot]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: editableRef.current.reconfigure(editable(readOnly)) });

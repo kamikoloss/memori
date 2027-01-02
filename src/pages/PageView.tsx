@@ -7,6 +7,7 @@ import { extractLinks, titleOf } from "../syntax";
 import type { OtherCard, Page, Related } from "../types";
 import { Cards } from "./Cards";
 import { connectPage } from "./connect";
+import { PageTools } from "./PageTools";
 import { PageSession, type SessionStatus } from "./session";
 import { addTitles, fetchTitles, getTitles, loadTitles, removeTitle } from "./titles";
 
@@ -124,6 +125,7 @@ function PageEditor({
   const removing = useRef(false);
   const editorRef = useRef<EditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const linkSlot = useRef<HTMLSpanElement>(null);
   const uploading = useRef(false);
   const [imageError, setImageError] = useState("");
 
@@ -215,7 +217,7 @@ function PageEditor({
   };
 
   return (
-    <main>
+    <main className="page">
       {ended && (
         <div className="ended" role="alert">
           {ENDED_TEXT[ended]}書きかけの内容は、ここからコピーできます。
@@ -224,6 +226,7 @@ function PageEditor({
       <Editor
         ref={editorRef}
         session={session}
+        linkSlot={linkSlot}
         readOnly={ended !== null}
         onTitleEditing={(titleEditing) => session.setTitleEditing(titleEditing)}
         onOpenPage={({ project: target = project, title }, newTab) => {
@@ -244,44 +247,30 @@ function PageEditor({
           onError: setImageError,
         }}
       />
-      <footer className="page-footer">
-        <input
-          ref={fileInput}
-          type="file"
-          accept={IMAGE_TYPES.join(",")}
-          multiple
-          hidden
-          aria-label="追加する画像"
-          onChange={(e) => {
-            editorRef.current?.addImages([...(e.target.files ?? [])]);
-            // 同じ画像をもう一度選べるようにする
-            e.target.value = "";
-          }}
-        />
-        <button
-          type="button"
-          disabled={ended !== null}
-          onClick={() => fileInput.current?.click()}
-        >
-          画像を追加
-        </button>
-        <button
-          type="button"
-          disabled={ended !== null}
-          onClick={() => editorRef.current?.insertTable()}
-        >
-          表を追加
-        </button>
-        {exists && !ended && (
-          <button type="button" onClick={remove}>
-            ページを削除
-          </button>
-        )}
-        <div>
-          <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
-          {imageError && <p role="alert">{imageError}</p>}
-        </div>
-      </footer>
+      <input
+        ref={fileInput}
+        type="file"
+        accept={IMAGE_TYPES.join(",")}
+        multiple
+        hidden
+        aria-label="追加する画像"
+        onChange={(e) => {
+          editorRef.current?.addImages([...(e.target.files ?? [])]);
+          // 同じ画像をもう一度選べるようにする
+          e.target.value = "";
+        }}
+      />
+      <PageTools
+        linkSlot={linkSlot}
+        disabled={ended !== null}
+        canRemove={exists && !ended}
+        onImage={() => fileInput.current?.click()}
+        onTable={() => editorRef.current?.insertTable()}
+        onRemove={remove}
+      >
+        <span role="status">{ended ? "" : STATUS_TEXT[status]}</span>
+        {imageError && <p role="alert">{imageError}</p>}
+      </PageTools>
       {related.direct.length > 0 && (
         <section aria-label="関連ページ">
           <h2>関連ページ</h2>
