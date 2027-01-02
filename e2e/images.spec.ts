@@ -180,16 +180,20 @@ test("画像と動画の前後にカーソルがあるときだけ、太い線�
   });
   await createPage(
     page.request,
-    "写真\n一\n[https://example.com/a.svg]\nhttps://youtu.be/dQw4w9WgXcQ\n二",
+    "写真\n一\n[https://example.com/a.svg]\n[https://youtu.be/dQw4w9WgXcQ]\n二",
   );
   await page.goto(pagePath("写真"));
   const image = page.locator(".cm-image");
   const video = page.locator(".cm-video");
   const caret = page.locator(".cm-caret-before, .cm-caret-after");
   await expect(video).toBeVisible();
-  // カーソルに合わせてページがスクロールするので、タイトルからの距離で比べる
-  const distance = async () =>
-    (await line(page, 4).boundingBox())!.y - (await line(page, 0).boundingBox())!.y;
+  // カーソルに合わせてページがスクロールするので、タイトルからの距離で比べる。
+  // 測る間にもスクロールするので、2つの位置は同時に読む
+  const distance = () =>
+    page.locator(".cm-line").evaluateAll((lines) => {
+      const top = (n: number) => lines[n]!.getBoundingClientRect().y;
+      return top(4) - top(0);
+    });
   const before = await distance();
 
   await line(page, 1).click();

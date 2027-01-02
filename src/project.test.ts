@@ -6,7 +6,7 @@ it("日本語や英数字の名前を使える", () => {
 });
 
 it("URL で困る名前は断る", () => {
-  for (const name of ["", "a/b", "a b", "..", "a?", "50%", "API", "p", "あ".repeat(41)]) {
+  for (const name of ["", "a/b", "a b", "..", "a?", "50%", "API", "mcp", "p", "あ".repeat(41)]) {
     expect(projectNameError(name), name).not.toBeNull();
   }
 });

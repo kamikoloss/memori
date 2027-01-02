@@ -19,6 +19,8 @@ export type AppEnv = {
 // どちらも秘密ではない。Access アプリを作り直したら AUDIENCE も変わる
 export const ISSUER = "https://gloxinia.cloudflareaccess.com";
 export const AUDIENCE = "fa8c68a4d6543dd0de85e062e0c27d0f96b1a46906ed73fb3a65efafc07fe9b4";
+/** `/mcp` だけを対象にする Access アプリ「memori - MCP」。どちらのトークンがどの URL に届くかは、Access が決める */
+export const MCP_AUDIENCE = "7e92f1cac51f515c200dcf6c57eab0b658544df2a0aab064c7036b1211e7f564";
 const KEYS_LIFETIME = 60 * 60 * 1000;
 
 let cache: { keys: HonoJsonWebKey[]; fetchedAt: number } | undefined;
@@ -47,7 +49,7 @@ async function accessUser(token: string | null): Promise<string | null> {
     const { email } = await verifyWithJwks(token, {
       keys,
       allowedAlgorithms: ["RS256"],
-      verification: { iss: ISSUER, aud: AUDIENCE },
+      verification: { iss: ISSUER, aud: [AUDIENCE, MCP_AUDIENCE] },
     });
     return typeof email === "string" && email ? email.toLowerCase() : null;
   } catch (e) {

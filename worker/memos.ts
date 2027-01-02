@@ -1,6 +1,6 @@
 import type { R2Bucket } from "void/cloudflare";
 import { fetchedTitle, formatMemo, type Memo, sharedPage } from "../src/memo.ts";
-import { imageOf, titleKey, titleOf, urlOf } from "../src/syntax.ts";
+import { bracketVideos, imageOf, titleKey, titleOf, urlOf } from "../src/syntax.ts";
 import { MAX_TEXT_LENGTH } from "../src/types.ts";
 import { deleteSelectedImages, putImage } from "./images.ts";
 import { findPage, getPage, savePage } from "./pages.ts";
@@ -58,7 +58,8 @@ async function shareTarget(db: D1Database, projectId: string, memo: Memo): Promi
   const { title, body } = sharedPage(memo.text);
   const name = await freeTitle(db, projectId, memo.id, title);
   // メモの ID をページの ID にする。送り直されたときに、作ったページが分かる
-  return { pageId: memo.id, baseVersion: 0, text: body ? `${name}\n${body}` : name };
+  // YouTube の動画は、ほかの URL の画像と同じように、サムネイルが見えるようにする
+  return { pageId: memo.id, baseVersion: 0, text: bracketVideos(body ? `${name}\n${body}` : name) };
 }
 
 /** メモを、種類に合ったページに入れる */
