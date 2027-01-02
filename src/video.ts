@@ -1,6 +1,6 @@
-/** YouTube の動画の決まり。本文には URL をそのまま書き、画面ではサムネイルにする */
+/** YouTube の動画の決まり。本文に [URL] と書くと、画面ではサムネイルにする */
 
-// 日本語や括弧は URL に含めず、続けて書いてもサムネイルのままにする。再生リストだけの URL は動画ではない
+// 日本語や括弧は URL に含めない。再生リストだけの URL は動画ではない
 const YOUTUBE_RE =
   /^https?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\/?\?(?:[\w%.~+=-]+&)*v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])(?:[?&/#][\w\-.~%+=&?#/:@,;]*)?/;
 const THUMBNAILS = "https://i.ytimg.com/vi/";

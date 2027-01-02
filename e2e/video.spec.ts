@@ -39,7 +39,7 @@ const width = (page: Page, selector: string) =>
 
 for (const status of [200, 500]) {
   for (const viewport of [{ width: 1280, height: 720 }, { width: 360, height: 640 }]) {
-    test(`貼った URL がサムネイルになり、下の行が動かない(${status}、幅 ${viewport.width})`, async ({
+    test(`貼った URL を [ ] で囲むとサムネイルになり、下の行が動かない(${status}、幅 ${viewport.width})`, async ({
       page,
       context,
     }) => {
@@ -50,6 +50,13 @@ for (const status of [200, 500]) {
       await line(page, 1).click();
       await paste(page, 1, URL);
       const video = page.locator(".cm-video");
+      // そのままなら、普通のリンク
+      await expect(line(page, 1).locator(".cm-url-link")).toHaveText(URL);
+      await expect(video).toHaveCount(0);
+      await page.keyboard.press("Shift+Home");
+      // 狭い画面では URL が折り返すので、行頭まで選ぶ
+      await page.keyboard.press("Shift+Home");
+      await page.keyboard.press("Control+k");
       await expect(video).toBeVisible();
       const below = async () => (await line(page, 2).boundingBox())!.y;
       const before = await below();
@@ -71,7 +78,7 @@ for (const status of [200, 500]) {
         await expect(video).toBeVisible();
         expect(await below()).toBe(typed);
       }
-      await expect.poll(() => fetchText(page, "動画")).toBe(`動画\n${URL}を見た\n下`);
+      await expect.poll(() => fetchText(page, "動画")).toBe(`動画\n[${URL}]を見た\n下`);
 
       // 押すと、新しいタブで動画を開く
       await context.route("https://youtu.be/**", (route) => route.fulfill({ body: "動画" }));
@@ -91,8 +98,14 @@ for (const status of [200, 500]) {
 
 test("一覧のカードにサムネイルを出す", async ({ page }) => {
   (await thumbnails(page))();
-  await createPage(page.request, `動画\n説明\n${URL}`);
+  await createPage(page.request, `動画\n説明\n[${URL}]`);
   await page.goto(projectPath());
   await expect.poll(() => width(page, ".card .video img")).toBe(320);
   await expect(page.locator(".card")).toHaveText("動画");
+
+  await createPage(page.request, `リンク\n${URL}`);
+  await page.reload();
+  const link = page.locator(".card", { hasText: "リンク" });
+  await expect(link).toContainText(URL);
+  await expect(link.locator("img")).toHaveCount(0);
 });

@@ -56,9 +56,9 @@ const GROUPS: { name: string; rows: [source: string, result: ReactNode, note?: s
         "png、jpg、gif、webp、svg、avif の URL。押すと画像そのものを開きます。手元の画像を追加すると、自動で書き込まれます。カーソルのある行でも画像のまま見え、Backspace でまとめて消せます",
       ],
       [
-        "https://youtu.be/dQw4w9WgXcQ",
+        "[https://youtu.be/dQw4w9WgXcQ]",
         "サムネイルを表示",
-        "YouTube の動画、ショート、ライブの URL。押すと新しいタブで動画を開きます。[名前 URL] と書くと、サムネイルではなく普通のリンクになります",
+        "YouTube の動画、ショート、ライブの URL。押すと新しいタブで動画を開きます。[ ] で囲まない URL や [名前 URL] は、普通のリンクになります",
       ],
     ],
   },
