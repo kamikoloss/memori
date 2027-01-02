@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, onSessionExpired } from "./api";
 import { Link } from "./Link";
+import { LogoIcon } from "./LogoIcon";
 import { PageBox } from "./PageBox";
 import { ImageList } from "./pages/ImageList";
 import { KeysHelp } from "./pages/KeysHelp";
@@ -150,12 +151,17 @@ export function App() {
     if (unsure) void load();
   }, [unsure, visit, load]);
 
+  // 左上のアイコンは1つ上に戻る。一覧を取得し終わるまでは、URL のプロジェクトがあるものとして扱う
+  const inside = project?.name ?? (projects === null || unsure ? requested : null);
+  const up = inside !== null && path !== projectPath(inside) ? projectPath(inside) : "/";
+  const upLabel = up === "/" ? "プロジェクトの一覧" : "プロジェクトのトップ";
+
   return (
     <>
       <header>
         <nav>
-          <Link href="/" className="logo">
-            [memori]
+          <Link href={up} className="logo" aria-label={upLabel} title={upLabel}>
+            <LogoIcon />
           </Link>
           {project && <Link href={projectPath(project.name)}>{project.name}</Link>}
         </nav>

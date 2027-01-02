@@ -43,15 +43,20 @@ header {
   /* 入力欄が無い画面でも高さを変えない */
   grid-template: 32px / minmax(0, 1fr) minmax(0, 300px) auto;
   align-items: center;
-  gap: 8px 16px;
+  column-gap: 16px;
   padding-block: 10px;
   font-size: 14px;
   border-bottom: 1px solid var(--line);
 }
 .logo {
+  display: flex;
+  /* 押せる範囲は広く、絵の左端は本文の端にそろえる */
+  margin-left: -8px;
+  padding: 6px;
   color: var(--muted);
-  font-weight: 700;
-  text-decoration: none;
+}
+.logo:hover {
+  color: var(--text);
 }
 a {
   color: inherit;
@@ -390,15 +395,14 @@ button:disabled {
 }
 nav {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 nav a {
-  color: inherit;
   text-decoration: none;
 }
-nav a:last-child {
+nav a:not(.logo) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -459,10 +463,9 @@ header .button {
 }
 @media (max-width: 640px) {
   header {
-    grid-template: 32px 32px / minmax(0, 1fr) auto;
-  }
-  .page-box {
-    grid-area: 2 / 1 / auto / -1;
+    /* 長いプロジェクト名は省略し、入力欄は案内の文字が入る幅を残す */
+    grid-template-columns: minmax(0, auto) minmax(192px, 1fr) auto;
+    column-gap: 8px;
   }
 }
 .help {
