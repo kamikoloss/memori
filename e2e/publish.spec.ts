@@ -11,18 +11,32 @@ test("プロジェクトの設定で、公開の範囲を選べる", async ({ pa
   await page.goto(`${projectPath()}?settings`);
   await expect(button(page, "非公開")).toHaveAttribute("aria-pressed", "true");
 
-  page.once("dialog", (dialog) => dialog.dismiss());
+  const apply = page.locator("form", { hasText: "公開の範囲" }).getByRole("button", { name: "変更する" });
+  await expect(apply).toBeDisabled();
+
+  // 選ぶだけなら説明が変わるだけで、設定は変わらない
+  await button(page, "選択公開").click();
+  await expect(page.getByText("選んだページだけを、だれでも読めます")).toBeVisible();
   await button(page, "公開").click();
-  await expect(button(page, "非公開")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("すべてのページを、だれでも読めます")).toBeVisible();
+  expect(await get(page, "/publish")).toMatchObject({ mode: "private" });
+
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await apply.click();
+  expect(await get(page, "/publish")).toMatchObject({ mode: "private" });
   page.once("dialog", (dialog) => {
     expect(dialog.message()).toContain("すべてのページを、だれでも");
     void dialog.accept();
   });
-  await button(page, "公開").click();
+  await apply.click();
   await expect(page.getByText("2 ページを公開中")).toBeVisible();
   await expect(page.getByRole("link", { name: origin })).toHaveAttribute("href", origin + projectPath());
 
+  await expect(apply).toBeDisabled();
+
   await button(page, "非公開").click();
+  await expect(page.getByText("2 ページを公開中")).toBeVisible();
+  await apply.click();
   await expect(page.getByText("ページを公開中")).toHaveCount(0);
   await page.reload();
   await expect(button(page, "非公開")).toHaveAttribute("aria-pressed", "true");

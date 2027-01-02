@@ -125,9 +125,10 @@ const MODES: { mode: PublishMode; name: string; note: string }[] = [
   { mode: "private", name: "非公開", note: "どのページも公開しません。" },
 ];
 
-/** 変えるとすぐに公開側へ反映する */
+/** 選ぶと説明だけが変わり、「変更する」で公開側へ反映する */
 function PublishForm({ project }: { project: string }) {
   const [state, setState] = useState<ProjectPublish | null>(null);
+  const [picked, setPicked] = useState<PublishMode | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -136,8 +137,11 @@ function PublishForm({ project }: { project: string }) {
     api.getProjectPublish(project).then(setState, () => setError("公開の設定を読み込めませんでした"));
   }, [project]);
 
-  const change = async (mode: PublishMode) => {
-    if (mode === state?.mode) return;
+  const mode = picked ?? state?.mode;
+
+  const change = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!mode || mode === state?.mode) return;
     if (mode === "public" && !confirm(`「${project}」のすべてのページを、だれでも読めるようにしますか?`)) {
       return;
     }
@@ -158,25 +162,30 @@ function PublishForm({ project }: { project: string }) {
   };
 
   return (
-    <section className="form" aria-labelledby="publish-label">
+    <form className="form" aria-labelledby="publish-label" onSubmit={change}>
       <label id="publish-label">公開の範囲</label>
-      <div className="kinds" role="group" aria-labelledby="publish-label">
-        {MODES.map(({ mode, name }) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={state?.mode === mode}
-            disabled={busy || !state}
-            onClick={() => change(mode)}
-          >
-            {name}
-          </button>
-        ))}
+      <div>
+        <div className="kinds" role="group" aria-labelledby="publish-label">
+          {MODES.map((item) => (
+            <button
+              key={item.mode}
+              type="button"
+              aria-pressed={item.mode === mode}
+              disabled={busy || !state}
+              onClick={() => setPicked(item.mode)}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        <button type="submit" disabled={busy || !state || mode === state.mode}>
+          変更する
+        </button>
       </div>
       {state && (
         <p>
-          {MODES.find(({ mode }) => mode === state.mode)!.note}
-          {state.mode !== "private" && `公開したあとの編集は、${PUBLISH_MINUTES}分ごとに反映されます。`}
+          {MODES.find((item) => item.mode === mode)!.note}
+          {mode !== "private" && `公開したあとの編集は、${PUBLISH_MINUTES}分ごとに反映されます。`}
         </p>
       )}
       {state?.url && (
@@ -186,6 +195,6 @@ function PublishForm({ project }: { project: string }) {
       )}
       <p role="status">{message}</p>
       {error && <p role="alert">{error}</p>}
-    </section>
+    </form>
   );
 }
