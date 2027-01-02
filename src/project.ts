@@ -5,6 +5,12 @@ const RESERVED = new Set(["api", "assets", "cdn-cgi", "mcp", "p"]);
 export const normalizeProjectName = (name: string) => name.normalize("NFKC").trim();
 export const projectKey = (name: string) => normalizeProjectName(name).toLowerCase();
 
+// 英字、かな、漢字の順。大文字と小文字は区別せず、数字は大きさで比べる
+const { compare } = new Intl.Collator("ja", { numeric: true });
+/** 画面などに並べるときの順番(名前順) */
+export const sortProjects = <T extends { name: string }>(projects: readonly T[]): T[] =>
+  [...projects].sort((a, b) => compare(a.name, b.name));
+
 /** 使えない名前なら、その理由を返す */
 export function projectNameError(name: string): string | null {
   if (!name) return "プロジェクト名を入れてください";

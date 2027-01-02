@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { MAX_IMAGE_MB, parseImagePath } from "../src/image.ts";
 import type { MemoResponse } from "../src/memo.ts";
+import { sortProjects } from "../src/project.ts";
 import { titleOf } from "../src/syntax.ts";
 import type {
   PageCard,
@@ -155,8 +156,8 @@ function createTools(c: Context<AppEnv>): Tool[] {
   }
 
   return [
-    defineTool("list_projects", "プロジェクトの一覧", "使えるプロジェクトの名前を返す", READ, {}, () =>
-      get<Project[]>("/projects"),
+    defineTool("list_projects", "プロジェクトの一覧", "使えるプロジェクトの名前を、名前順で返す", READ, {}, () =>
+      get<Project[]>("/projects").then(sortProjects),
     ),
     defineTool(
       "create_project",
