@@ -7,12 +7,14 @@ import { titleOf } from "../src/syntax.ts";
 import {
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
+  type Me,
   type ProjectImages,
   type ProjectInfo,
   type RenameResponse,
   type SaveRequest,
 } from "../src/types.ts";
 import { type AppEnv, requireUser } from "./access.ts";
+import { admin } from "./admin.ts";
 import { deleteSelectedImages, getImage, listImages, saveImage } from "./images.ts";
 import { addMemo, addPreview } from "./memos.ts";
 import {
@@ -91,6 +93,9 @@ app.use(async (c, next) => {
 
 app.use(csrf());
 app.use(requireUser);
+
+app.get("/me", (c) => c.json<Me>({ role: c.get("role") }));
+app.route("/users", admin);
 
 app.get("/projects", async (c) => {
   try {

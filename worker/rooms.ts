@@ -62,5 +62,21 @@ export const notifyRelinked =
 /** ページを消したことを知らせ、部屋に残っている内容も消す */
 export const removeRooms = (ids: string[]) => callRooms(ids, (room) => room.actions.remove());
 
+/** 外した人の画面を切る。知らせきれなくても、次に保存したときに切れる */
+export async function kickUser(db: D1Database, userId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT r.page_id AS id FROM page_rooms r JOIN pages p ON p.id = r.page_id
+       JOIN projects pr ON pr.id = p.project_id
+       WHERE pr.user_id = ?1 ORDER BY p.updated_at DESC`,
+    )
+    .bind(userId)
+    .all<{ id: string }>();
+  await callRooms(
+    results.map((r) => r.id),
+    (room) => room.actions.kick(),
+  );
+}
+
 export const renameRooms = (ids: string[], project: string) =>
   callRooms(ids, (room) => room.actions.rename(project));

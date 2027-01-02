@@ -6,14 +6,13 @@ import type { Project } from "../src/types.ts";
 import type { AppEnv } from "./access.ts";
 import { deleteImages } from "./images.ts";
 import { type OnRelink, settleProject } from "./relink.ts";
-import { ownedBy } from "./users.ts";
 
 export type ProjectEnv = AppEnv & { Variables: { projectId: string } };
 
 /** 名前の変更に伴うリンク元の書き換えが途中で止まっているプロジェクトがあれば、続きをする */
 export async function resumeSettling(db: D1Database, userId: string, onRelink: OnRelink) {
   const row = await db
-    .prepare(`SELECT id FROM projects WHERE user_id ${ownedBy("?1")} AND link_keys <> '[]' LIMIT 1`)
+    .prepare("SELECT id FROM projects WHERE user_id = ?1 AND link_keys <> '[]' LIMIT 1")
     .bind(userId)
     .first<{ id: string }>();
   if (row) await settleProject(db, row.id, onRelink);
@@ -21,7 +20,7 @@ export async function resumeSettling(db: D1Database, userId: string, onRelink: O
 
 export async function listProjects(db: D1Database, userId: string): Promise<Project[]> {
   const { results } = await db
-    .prepare(`SELECT name FROM projects WHERE user_id ${ownedBy("?1")} ORDER BY created_at, id`)
+    .prepare("SELECT name FROM projects WHERE user_id = ?1 ORDER BY created_at, id")
     .bind(userId)
     .all<Project>();
   return results;
@@ -33,7 +32,7 @@ export async function listProjectIds(
   userId: string,
 ): Promise<{ id: string; name: string }[]> {
   const { results } = await db
-    .prepare(`SELECT id, name FROM projects WHERE user_id ${ownedBy("?1")} ORDER BY created_at, id`)
+    .prepare("SELECT id, name FROM projects WHERE user_id = ?1 ORDER BY created_at, id")
     .bind(userId)
     .all<{ id: string; name: string }>();
   return results;
@@ -98,7 +97,7 @@ export async function deleteProject(
 /** 画像の URL のように、名前ではなく ID で指定されたプロジェクトを使ってよい人か確かめる */
 export async function canUseProject(db: D1Database, userId: string, id: string): Promise<boolean> {
   const row = await db
-    .prepare(`SELECT 1 FROM projects WHERE id = ?1 AND user_id ${ownedBy("?2")}`)
+    .prepare("SELECT 1 FROM projects WHERE id = ?1 AND user_id = ?2")
     .bind(id, userId)
     .first();
   return row !== null;
@@ -111,7 +110,7 @@ export async function findProject(
   name: string,
 ): Promise<string | null> {
   const row = await db
-    .prepare(`SELECT id FROM projects WHERE name_key = ?1 AND user_id ${ownedBy("?2")}`)
+    .prepare("SELECT id FROM projects WHERE name_key = ?1 AND user_id = ?2")
     .bind(projectKey(name), userId)
     .first<{ id: string }>();
   return row?.id ?? null;

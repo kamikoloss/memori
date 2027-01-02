@@ -10,6 +10,7 @@ import { PageList } from "./pages/PageList";
 import { PageView } from "./pages/PageView";
 import { ProjectList } from "./pages/ProjectList";
 import { ProjectSettings } from "./pages/ProjectSettings";
+import { UserList } from "./pages/UserList";
 import { flushMemos } from "./memos";
 import { projectKey } from "./project";
 import {
@@ -26,6 +27,7 @@ import {
   replacePath,
   settingsPath,
   useLocation,
+  USERS_PATH,
 } from "./router";
 import { SAMPLE } from "./sample";
 import type { Project } from "./types";
@@ -99,6 +101,7 @@ export function App() {
   const { path, visit } = useLocation();
   const [expired, setExpired] = useState(false);
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [admin, setAdmin] = useState(false);
   const [failed, setFailed] = useState("");
 
   /** プロジェクトの一覧を最後に取得したときの visit */
@@ -108,7 +111,12 @@ export function App() {
     setFailed("");
     const { visit } = currentLocation();
     try {
-      const loaded = await api.listProjects();
+      const [loaded, me] = await Promise.all([
+        api.listProjects(),
+        // 管理者かどうかが分からなくても、ほかの画面は使える
+        api.getMe().catch(() => null),
+      ]);
+      setAdmin(me?.role === "admin");
       upgradePath(loaded);
       setProjects(loaded);
       void flushMemos();
@@ -197,10 +205,13 @@ export function App() {
           <KeysHelp />
         ) : path === IMAGES_PATH ? (
           <ImageList key={visit} />
+        ) : path === USERS_PATH ? (
+          <UserList key={visit} />
         ) : (
           <ProjectList
             key={visit}
             projects={projects}
+            admin={admin}
             onCreate={(created) => setProjects([...projects, created])}
           />
         ))}

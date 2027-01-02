@@ -3,15 +3,16 @@ import { ApiError, api } from "../api";
 import { Link } from "../Link";
 import { PlusIcon } from "../PlusIcon";
 import { normalizeProjectName, projectNameError } from "../project";
-import { HELP_PATH, IMAGES_PATH, KEYS_PATH, MEMO_PATH, navigate, projectPath } from "../router";
+import { HELP_PATH, IMAGES_PATH, KEYS_PATH, MEMO_PATH, navigate, projectPath, USERS_PATH } from "../router";
 import type { Project } from "../types";
 
 interface Props {
   projects: Project[];
+  admin: boolean;
   onCreate: (project: Project) => void;
 }
 
-export function ProjectList({ projects, onCreate }: Props) {
+export function ProjectList({ projects, admin, onCreate }: Props) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -84,6 +85,11 @@ export function ProjectList({ projects, onCreate }: Props) {
         <Link href={IMAGES_PATH} className="button">
           画像の管理
         </Link>
+        {admin && (
+          <Link href={USERS_PATH} className="button">
+            ユーザーの管理
+          </Link>
+        )}
       </div>
     </main>
   );

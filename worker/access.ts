@@ -4,10 +4,17 @@ import { decode, verifyWithJwks } from "hono/jwt";
 import { parse } from "hono/utils/cookie";
 import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import type { CloudEnv } from "void";
+import type { Role } from "../src/types.ts";
 import { findUser, type User } from "./users.ts";
 
-/** userId は users の id */
-export type AppEnv = { Bindings: CloudEnv["Bindings"]; Variables: { userId: string } };
+export type AppEnv = {
+  Bindings: CloudEnv["Bindings"] & {
+    /** Access のポリシーを書き換えるための API トークン。Worker のシークレットに置く。無くても、ほかの機能は動く */
+    ACCESS_API_TOKEN?: string;
+  };
+  /** userId は users の id */
+  Variables: { userId: string; role: Role };
+};
 
 // どちらも秘密ではない。Access アプリを作り直したら AUDIENCE も変わる
 export const ISSUER = "https://gloxinia.cloudflareaccess.com";
@@ -87,5 +94,11 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (user === 401) throw new HTTPException(401, { message: "ログインが必要です" });
   if (user === 403) throw new HTTPException(403, { message: "このアカウントでは使えません" });
   c.set("userId", user.id);
+  c.set("role", user.role);
+  await next();
+});
+
+export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.get("role") !== "admin") throw new HTTPException(403, { message: "管理者だけが使えます" });
   await next();
 });

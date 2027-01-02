@@ -21,6 +21,20 @@ interface Context {
 /** 同じ isolate に複数の部屋が入りうるので、部屋ごとの storage を鍵にする */
 const rooms = new WeakMap<DurableObjectStorage, Promise<PageRoom | null>>();
 
+/** 使えなくなった人の画面を切る。つなぎ直そうとしても、onBeforeConnect が断る */
+async function closeRemoved({ env, room }: Pick<Context, "env" | "room">) {
+  const peers = [...room.getConnections()] as Peer[];
+  const { results } = await env.DB.prepare(
+    "SELECT id FROM users WHERE active = 0 AND id IN (SELECT value FROM json_each(?1))",
+  )
+    .bind(JSON.stringify(peers.map((peer) => (peer.state as PeerState).userId ?? "")))
+    .all<{ id: string }>();
+  const removed = new Set(results.map((r) => r.id));
+  for (const peer of peers) {
+    if (removed.has((peer.state as PeerState).userId ?? "")) peer.close(4003, "removed");
+  }
+}
+
 function openRoom(ctx: Context, projectId: string, isNew: boolean): Promise<PageRoom | null> {
   const { id, env, storage, room: controller } = ctx;
   const create = () =>
@@ -28,7 +42,12 @@ function openRoom(ctx: Context, projectId: string, isNew: boolean): Promise<Page
       {
         store: roomStore(storage, env.DB, id),
         find: () => getPage(env.DB, projectId, id),
-        save: (body) => savePage(env.DB, projectId, id, body, notifyRelinked(env.DB)),
+        save: async (body) => {
+          const result = await savePage(env.DB, projectId, id, body, notifyRelinked(env.DB));
+          // 保存はできているので、ここで失敗しても保存の失敗にはしない
+          await closeRemoved(ctx).catch(console.error);
+          return result;
+        },
         peers: () => [...controller.getConnections()],
       },
       isNew,
@@ -87,7 +106,7 @@ export default defineRoom({
     const others = [...ctx.room.getConnections()].filter((c) => c.id !== ctx.connection.id);
     const owners = [...(page ? [page.projectId] : []), ...others.map(projectOf)];
     if (owners.some((owner) => owner !== projectId)) return new Response("Not Found", { status: 404 });
-    ctx.connection.setState({ projectId, titleEditing: false } satisfies PeerState);
+    ctx.connection.setState({ userId: user.id, projectId, titleEditing: false } satisfies PeerState);
   },
 
   async onConnect(ctx) {
@@ -127,6 +146,9 @@ export default defineRoom({
         await peer.send({ type: "deleted" });
         peer.close(1000, "deleted");
       }
+    },
+    async kick(ctx) {
+      await closeRemoved(ctx as Context);
     },
     async rename(ctx, project: string) {
       await ctx.room.broadcast({ type: "renamed", project });

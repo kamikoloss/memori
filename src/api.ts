@@ -2,6 +2,7 @@ import type { Memo, MemoResponse } from "./memo";
 import type {
   PageListResponse,
   PageResponse,
+  Me,
   Project,
   ProjectImages,
   ProjectInfo,
@@ -10,6 +11,8 @@ import type {
   SearchResponse,
   OtherCard,
   RenameResponse,
+  Role,
+  UserList,
 } from "./types";
 
 export class ApiError extends Error {
@@ -57,6 +60,13 @@ const inProject = (project: string, path: string) =>
   `/projects/${encodeURIComponent(project)}${path}`;
 
 export const api = {
+  getMe: () => request<Me>("/me"),
+  listUsers: () => request<UserList>("/users"),
+  addUser: (email: string) => request<UserList>("/users", json("POST", { email })),
+  syncUsers: () => request<UserList>("/users/sync", { method: "POST" }),
+  setRole: (id: string, role: Role) => request<UserList>(`/users/${id}`, json("PATCH", { role })),
+  removeUser: (id: string) => request<UserList>(`/users/${id}`, { method: "DELETE" }),
+
   listProjects: () => request<Project[]>("/projects"),
   createProject: (name: string) => request<Project>("/projects", json("POST", { name })),
   getProject: (project: string) => request<ProjectInfo>(inProject(project, "")),

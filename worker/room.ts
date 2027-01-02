@@ -37,6 +37,8 @@ export interface Peer {
 }
 
 export interface PeerState {
+  /** この項目ができる前からつながっている画面には無い */
+  userId?: string;
   projectId: string;
   titleEditing: boolean;
 }
