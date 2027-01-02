@@ -40,7 +40,7 @@ interface Loaded {
 
 export function PageView({ project, projects, title, initialText = "" }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(() =>
-    title === null ? { page: newPage(""), related: NO_RELATED, others: [] } : null,
+    title === null ? { page: newPage("\n"), related: NO_RELATED, others: [] } : null,
   );
   const [failed, setFailed] = useState(false);
 

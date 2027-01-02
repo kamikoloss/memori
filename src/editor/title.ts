@@ -3,7 +3,7 @@ import { type Command, EditorView, type KeyBinding, keymap } from "@codemirror/v
 
 /*
  * 1行目のタイトルと、2行目からの本文を、別々の入力欄のように扱う。
- * 行き来できるのは、押したときと、タイトルで Enter を押したときだけ
+ * 行き来できるのは、押したときだけ。タイトルでは Enter でも改行しない
  */
 
 /** 選択範囲を、タイトルか本文のどちらかに収める */
@@ -25,6 +25,17 @@ function confineSelection(tr: Transaction, byKey: boolean) {
       effects: byKey && !inTitle ? EditorView.scrollIntoView(0) : [],
     },
   ];
+}
+
+/** タイトルに改行だけを入れようとしたか。貼り付けた文章の改行は、そのまま本文にする */
+function breaksTitle(tr: Transaction) {
+  if (!tr.isUserEvent("input")) return false;
+  const end = tr.startState.doc.line(1).to;
+  let found = false;
+  tr.changes.iterChanges((from, _to, _from, _to2, inserted) => {
+    found ||= from <= end && inserted.lines > 1 && !inserted.toString().trim();
+  });
+  return found;
 }
 
 /** タイトルと本文の間の改行を消さない。行の入れ替えでは、何もしない */
@@ -68,7 +79,6 @@ const startBody = EditorView.domEventHandlers({
     view.dispatch({
       changes: { from: doc.length, insert: "\n" },
       selection: { anchor: doc.length + 1 },
-      userEvent: "input",
     });
     return true;
   },
@@ -92,6 +102,7 @@ export function separateTitle(keys: readonly KeyBinding[]): Extension {
   return [
     keymap.of(keys.map((key) => ({ ...key, run: wrap(key.run), shift: wrap(key.shift) }))),
     EditorState.transactionFilter.of((tr) => {
+      if (tr.docChanged && breaksTitle(tr)) return [];
       if (tr.startState.doc.lines === 1) return tr;
       if (!tr.docChanged) return tr.isUserEvent("select") ? confineSelection(tr, byKey) : tr;
       const edit = tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("move");
