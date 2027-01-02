@@ -23,11 +23,11 @@ import {
 } from "@codemirror/view";
 import { yUndoManagerKeymap } from "y-codemirror.next";
 import { extractLinks, indentOf, type InlineNode, parseInline, TABLE_START } from "../syntax";
+import { decoClass } from "../look";
 import { diffText } from "../ytext";
 import { linkInput, type LinkTargets, tab } from "./completion";
 import {
   cellLine,
-  decoClass,
   ImageWidget,
   type LinkHandlers,
   lineInfoAt,

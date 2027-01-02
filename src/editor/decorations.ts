@@ -24,6 +24,7 @@ import {
   titleLinks,
   titleOf,
 } from "../syntax";
+import { decoClass, isJapanese } from "../look";
 import { videoThumbnail } from "../video";
 import { openImage } from "../viewer";
 import { imageSize, rememberSize } from "./imageSize";
@@ -163,18 +164,6 @@ const wideMarks = {
   bullet: Decoration.mark({ class: "cm-indent cm-indent-wide cm-bullet" }),
 };
 
-type DecoNode = Extract<InlineNode, { type: "deco" }>;
-
-export const decoClass = (n: DecoNode) =>
-  [
-    n.bold && `cm-bold cm-bold-${Math.min(n.bold, 4)}`,
-    n.italic && "cm-italic",
-    n.strike && "cm-strike",
-    n.underline && "cm-underline",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
 /** リンクの要素に付ける属性。title が空なら、プロジェクトの一覧を指す */
 export const linkData = (n: AnyLinkNode): Record<string, string> =>
   n.type === "link"
@@ -259,9 +248,6 @@ function decorateTitle(text: string, raw: boolean, out: Range<Decoration>[]) {
   }
 }
 
-/** 両端をそろえるのは日本語の行だけ。英語だけの行は、単語の間が空きすぎる */
-const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
-
 function buildDecorations(view: EditorView, head: number): DecorationSet {
   const { state } = view;
   // 記法をそのまま表示する行
@@ -281,7 +267,7 @@ function buildDecorations(view: EditorView, head: number): DecorationSet {
       // 表は、まとめて tables.ts が見せる
       if (!state.facet(cellLine) && (kind === "table-start" || kind === "table")) continue;
       const raw = line.number === activeLine;
-      const justify = (kind === "text" || kind === "quote") && JAPANESE.test(line.text);
+      const justify = (kind === "text" || kind === "quote") && isJapanese(line.text);
       out.push(
         Decoration.line({
           class: `cm-l-${kind}${raw ? " cm-l-active" : ""}${justify ? " cm-justify" : ""}`,

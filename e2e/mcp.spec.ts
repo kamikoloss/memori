@@ -49,7 +49,7 @@ test("つなぐと、使える道具と説明が返る", async ({ page }) => {
   expect(init.instructions).toContain("[ページ名]");
   const { tools } = await rpc(page.request, "tools/list", {});
   const byName = new Map(tools.map((t: { name: string }) => [t.name, t]));
-  expect(byName.size).toBe(19);
+  expect(byName.size).toBe(22);
   expect(byName.get("read_page")).toMatchObject({
     annotations: { readOnlyHint: true },
     inputSchema: { required: ["project", "title"] },
@@ -172,4 +172,16 @@ test("ほかの人のプロジェクトは使えず、ほかのサイトから�
     data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
   });
   expect(res.status()).toBe(403);
+});
+
+test("公開の範囲を変え、ページを公開できる", async ({ page: { request } }) => {
+  const project = mine();
+  await call(request, "create_page", { project, title: "見せる", body: "本文" });
+  const share = { project, title: "見せる", visibility: "public" };
+  expect((await call(request, "set_page_public", share)).error).toBe(true);
+  expect((await call(request, "set_project_publish", { project, mode: "selected" })).data).toMatchObject({ pages: 0 });
+  expect((await call(request, "set_page_public", share)).data.url).toContain("https://memori.gloxi.net/");
+  expect((await call(request, "read_page", { project, title: "見せる" })).data.publicUrl).toContain("https://");
+  await call(request, "set_project_publish", { project, mode: "private" });
+  expect((await call(request, "get_project_publish", { project })).data).toMatchObject({ pages: 0, url: null });
 });

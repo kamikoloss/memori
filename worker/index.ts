@@ -3,12 +3,16 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import type { Memo, MemoResponse } from "../src/memo.ts";
 import { normalizeProjectName, projectNameError } from "../src/project.ts";
+import { PUBLISH_MODES, type PublishMode } from "../src/public.ts";
 import { titleOf } from "../src/syntax.ts";
 import {
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
   type Me,
+  type PagePublish,
   type ProjectImages,
+  type ProjectPublish,
+  type PublishProgress,
   type RenameResponse,
   type SaveRequest,
 } from "../src/types.ts";
@@ -35,6 +39,13 @@ import {
   requireProject,
   resumeSettling,
 } from "./projects.ts";
+import {
+  getPagePublish,
+  getProjectPublish,
+  publishSafely,
+  setPageSelected,
+  setProjectPublish,
+} from "./publish.ts";
 import { settleProject } from "./relink.ts";
 import { listRooms, notifyRelinked, refreshRooms, removeRooms, renameRooms } from "./rooms.ts";
 import { searchPages } from "./search.ts";
@@ -85,6 +96,16 @@ function pageId(id: string): string {
   return id;
 }
 
+/** 公開側に反映する。画面を閉じられても続け、残りは次の回でする */
+function publishNow(c: {
+  env: AppEnv["Bindings"];
+  executionCtx: { waitUntil(promise: Promise<unknown>): void };
+}) {
+  const result = publishSafely(c.env);
+  c.executionCtx.waitUntil(result);
+  return result;
+}
+
 app.use(async (c, next) => {
   await next();
   if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
@@ -122,13 +143,42 @@ project.patch("/", async (c) => {
   if (!renamed) throw nameTaken();
   await renameRooms(await listRooms(c.env.DB, c.get("projectId")), renamed.name);
   const more = await settleProject(c.env.DB, c.get("projectId"), notifyRelinked(c.env.DB));
+  void publishNow(c);
   return c.json<RenameResponse>({ ...renamed, more });
 });
 project.delete("/", async (c) => {
   const rooms = await listRooms(c.env.DB, c.get("projectId"));
   await deleteProject(c.env.DB, c.env.FILES, c.get("projectId"));
   await removeRooms(rooms);
+  void publishNow(c);
   return c.body(null, 204);
+});
+project.get("/publish", async (c) =>
+  c.json<ProjectPublish>(await getProjectPublish(c.env.DB, c.get("projectId"))),
+);
+project.put("/publish", async (c) => {
+  const { mode } = ((await c.req.json().catch(() => null)) ?? {}) as { mode?: PublishMode };
+  if (!mode || !PUBLISH_MODES.includes(mode)) throw badRequest("公開の範囲が不正です");
+  await setProjectPublish(c.env.DB, c.get("projectId"), mode);
+  void publishNow(c);
+  return c.json<ProjectPublish>(await getProjectPublish(c.env.DB, c.get("projectId")));
+});
+project.get("/pages/:id/publish", async (c) => {
+  const id = pageId(c.req.param("id"));
+  const found = await getPagePublish(c.env.DB, c.get("projectId"), id);
+  return found ? c.json<PagePublish>(found) : c.notFound();
+});
+project.put("/pages/:id/publish", async (c) => {
+  const id = pageId(c.req.param("id"));
+  const { selected } = ((await c.req.json().catch(() => null)) ?? {}) as { selected?: unknown };
+  if (typeof selected !== "boolean") throw badRequest("selected が必要です");
+  const { DB } = c.env;
+  const before = await getPagePublish(DB, c.get("projectId"), id);
+  if (!before) return c.notFound();
+  if (before.mode !== "selected") throw badRequest("ページごとに選べるのは、選択公開のプロジェクトだけです");
+  await setPageSelected(DB, c.get("projectId"), id, selected);
+  void publishNow(c);
+  return c.json<PagePublish>((await getPagePublish(DB, c.get("projectId"), id))!);
 });
 project.get("/pages", async (c) =>
   c.json(await listPages(c.env.DB, c.get("projectId"), c.req.query("cursor"))),
@@ -185,13 +235,22 @@ project.post("/memos", async (c) => {
 project.delete("/pages/:id", async (c) => {
   const id = pageId(c.req.param("id"));
   const deleted = await deletePage(c.env.DB, c.get("projectId"), id);
-  if (deleted) await removeRooms([id]);
+  if (deleted) {
+    await removeRooms([id]);
+    void publishNow(c);
+  }
   return c.body(null, 204);
 });
 project.post("/images", async (c) =>
   c.json(await saveImage(c.env.FILES, c.get("projectId"), c.req.raw), 201),
 );
 app.route("/projects/:project", project);
+
+// 公開の設定を変えた画面が、終わるまで繰り返し呼ぶ。1回で書き出す量には上限がある
+app.post("/publish", async (c) => {
+  const result = await publishNow(c);
+  return c.json<PublishProgress>({ state: result === "busy" ? "later" : result });
+});
 
 app.get("/images", async (c) => {
   const projects = await listProjectIds(c.env.DB, c.get("userId"));
@@ -213,6 +272,7 @@ app.post("/images/delete", async (c) => {
   const body = (await c.req.json().catch(() => null)) as { paths?: unknown } | null;
   const projects = await listProjectIds(c.env.DB, c.get("userId"));
   await deleteSelectedImages(c.env.FILES, new Set(projects.map((p) => p.id)), body?.paths);
+  void publishNow(c);
   return c.body(null, 204);
 });
 app.get("/images/:projectId/:file", async (c) => {

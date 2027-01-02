@@ -19,6 +19,10 @@
       {
         "binding": "FILES",
         "bucket_name": "memori-files"
+      },
+      {
+        "binding": "PUBLIC",
+        "bucket_name": "memori-public"
       }
     ]
   },
@@ -37,6 +41,16 @@
         "migrations_dir": "migrations"
       }
     ],
+    "r2_buckets": [
+      {
+        "binding": "FILES",
+        "bucket_name": "memori-files"
+      },
+      {
+        "binding": "PUBLIC",
+        "bucket_name": "memori-public"
+      }
+    ],
     "durable_objects": {
       "bindings": [
         {
@@ -52,13 +66,7 @@
           "PageRoomWs"
         ]
       }
-    ],
-    "r2_buckets": [
-      {
-        "binding": "FILES",
-        "bucket_name": "memori-files"
-      }
     ]
   },
-  "text": "{\n  \"name\": \"memori\",\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"memori\",\n      \"database_id\": \"81bda680-da01-42a0-8161-c21a25c86f32\",\n      \"migrations_dir\": \"migrations\"\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"PageRoomWs\",\n        \"class_name\": \"PageRoomWs\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-ws-v1\",\n      \"new_sqlite_classes\": [\n        \"PageRoomWs\"\n      ]\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"FILES\",\n      \"bucket_name\": \"memori-files\"\n    }\n  ]\n}\n"
+  "text": "{\n  \"name\": \"memori\",\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"memori\",\n      \"database_id\": \"81bda680-da01-42a0-8161-c21a25c86f32\",\n      \"migrations_dir\": \"migrations\"\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"FILES\",\n      \"bucket_name\": \"memori-files\"\n    },\n    {\n      \"binding\": \"PUBLIC\",\n      \"bucket_name\": \"memori-public\"\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"PageRoomWs\",\n        \"class_name\": \"PageRoomWs\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-ws-v1\",\n      \"new_sqlite_classes\": [\n        \"PageRoomWs\"\n      ]\n    }\n  ]\n}\n"
 }
