@@ -25,6 +25,7 @@ import {
   titleOf,
 } from "../syntax";
 import { videoThumbnail } from "../video";
+import { openImage } from "../viewer";
 import { imageSize, rememberSize } from "./imageSize";
 
 const refresh = StateEffect.define<null>();
@@ -70,7 +71,7 @@ abstract class MediaWidget extends WidgetType {
   }
   override toDOM(view: EditorView) {
     const el = this.create(view);
-    // クリックしたら、URL のリンクと同じように開く
+    // クリックしたら、画像は画面に重ねて、動画は URL のリンクと同じように開く
     el.dataset.href = this.href;
     this.showCaret(el);
     return el;
@@ -398,7 +399,9 @@ export function linkClickHandlers({ openPage }: LinkHandlers) {
       const el = find(e);
       if (!el) return false;
       const { page, project, href } = el.dataset;
-      if (page !== undefined) openPage({ project, title: page || null }, e.ctrlKey || e.metaKey);
+      const newTab = e.ctrlKey || e.metaKey;
+      if (page !== undefined) openPage({ project, title: page || null }, newTab);
+      else if (href && el.matches(".cm-image") && !newTab) openImage(href);
       else if (href) window.open(href, "_blank", "noopener,noreferrer");
       return true;
     },

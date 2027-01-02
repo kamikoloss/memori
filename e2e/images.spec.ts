@@ -59,15 +59,65 @@ test("貼り付けた画像が表示され、保存される", async ({ page }) 
   await page.reload();
   await loaded(page);
 
-  // クリックすると、画像そのものを新しいタブで開く
-  const popup = page.waitForEvent("popup");
-  await page.locator("img.cm-image").click();
-  const opened = await popup;
-  await expect(opened).toHaveURL(/\/api\/images\/.+\.png$/);
-  await expect
-    .poll(() => opened.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBe(1);
   await expect(page.locator("img.cm-image")).toBeVisible();
+});
+
+test("画像を押すと重ねて開き、戻るでは画像だけが閉じる", async ({ page }) => {
+  await page.route("https://example.com/a.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1500"><rect width="3000" height="1500" fill="teal"/></svg>',
+    }),
+  );
+  const filler = Array.from({ length: 60 }, (_, i) => `${i}`).join("\n");
+  await createPage(page.request, `写真\n${filler}\n[https://example.com/a.svg]\n${filler}`);
+  await page.goto(projectPath());
+  await page.locator(".card", { hasText: "写真" }).click();
+  const image = page.locator("img.cm-image");
+  await expect(line(page, 1)).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 1200));
+  await image.scrollIntoViewIfNeeded();
+  // 画面を作り直していないことを、要素に付けた目印で確かめる
+  const editor = page.locator(".editor");
+  await editor.evaluate((el) => el.setAttribute("data-kept", ""));
+  const top = () => page.evaluate(() => scrollY);
+  const before = await top();
+  const viewer = page.getByRole("dialog", { name: "画像" });
+  const closed = async () => {
+    await expect(viewer).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+    await expect(page).toHaveURL(pagePath("写真"));
+    await expect(editor).toHaveAttribute("data-kept");
+    expect(await top()).toBe(before);
+  };
+
+  const closers = [
+    () => page.goBack(),
+    () => page.keyboard.press("Escape"),
+    () => viewer.locator("img").click(),
+    () => viewer.getByRole("button", { name: "閉じる" }).click(),
+  ];
+  for (const close of closers) {
+    await image.click();
+    await expect(viewer.locator("img")).toBeInViewport({ ratio: 1 });
+    await close();
+    await closed();
+  }
+
+  // 「進む」でもう一度開く
+  await page.goForward();
+  await expect(viewer).toBeVisible();
+  await page.goBack();
+  await closed();
+
+  const popup = page.waitForEvent("popup");
+  await image.click({ modifiers: ["ControlOrMeta"] });
+  await popup;
+  await expect(viewer).toHaveCount(0);
+
+  // 余分な履歴は残らず、次の「戻る」で前の画面に戻る
+  await page.goBack();
+  await expect(page).toHaveURL(projectPath());
 });
 
 test("カーソルを合わせても画像のままで、下の行が動かない", async ({ page }) => {

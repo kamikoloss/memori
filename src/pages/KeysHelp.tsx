@@ -37,7 +37,7 @@ const GROUPS: { name: string; rows: Row[] }[] = [
       },
       { action: "候補から選ぶ", keys: ["[ を打って ↑↓、Enter"] },
       { action: "開く", keys: ["クリック"], note: "カーソルのある行では開きません" },
-      { action: "ページを新しいタブで開く", keys: ["Ctrl+クリック"], mac: ["⌘クリック"] },
+      { action: "ページや画像を新しいタブで開く", keys: ["Ctrl+クリック"], mac: ["⌘クリック"] },
     ],
   },
   {
