@@ -17,6 +17,6 @@ export default defineConfig({
         migrations_dir: "migrations",
       },
     ],
-    r2_buckets: [{ binding: "IMAGES", bucket_name: "memori-images" }],
+    r2_buckets: [{ binding: "IMAGES", bucket_name: "memori-files" }],
   },
 });
