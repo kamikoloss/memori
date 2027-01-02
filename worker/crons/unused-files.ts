@@ -5,6 +5,6 @@ import { sweepUnusedFiles } from "../unused.ts";
 export const cron = "0 0 * * *";
 
 export default defineScheduled(async (controller, env) => {
-  const deleted = await sweepUnusedFiles(env.DB, env.IMAGES, controller.scheduledTime);
+  const deleted = await sweepUnusedFiles(env.DB, env.FILES, controller.scheduledTime);
   console.log(`unused files: deleted ${deleted.length}`, deleted);
 });
