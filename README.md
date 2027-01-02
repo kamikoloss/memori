@@ -46,9 +46,10 @@ Worker の設定は `void.config.ts`、ビルドコマンドは Cloudflare の�
 
 ## 使える人
 
-Cloudflare Access のアプリ「memori」で許可したメールアドレスの人だけが使える。人を増やすときは、そのポリシーにメールアドレスを足す。プロジェクトとページは、作った本人にだけ見える。
+Cloudflare Access のアプリ「memori」で許可され、DB の `users` にもあるメールアドレスの人だけが使える。プロジェクトとページは、作った本人にだけ見える。
 
-- Worker は、Access が付けるトークンの署名を毎回確かめ、メールアドレスを `projects.user_id` に使う。同じ人のメールアドレスが変わると、前のプロジェクトは見えなくなる
+- Worker は、Access が付けるトークンの署名と `users` を毎回確かめる。持ち主は、メールアドレスではなく `users.id` で表す
+- 役割(`users.role`)は `admin` と `member` の2つ。空の DB から始めるときは、最初の管理者を自分で `users` に入れる。最初に来た人を管理者にはしない
 - Access のチーム名やアプリを変えたら、`worker/access.ts` の `ISSUER` と `AUDIENCE` も変える。合っていないと誰も使えない
 - Access アプリの対象は、本番をホスト名で、プレビューをホスト名(`*-memori`)と Worker のプレビュー(`preview_worker`)で指定する。本番も Worker 単位にすると、WebSocket がつながらない。独自ドメインなど、URL を増やすときは先にここへ足す。足さないと、ログイン画面が出ずに 401 になる
 - 手元(`localhost`)では Access を通らず、`dev@localhost` という人として扱う。Cookie の `dev_user` で別の人に切り替えられる
@@ -78,7 +79,7 @@ Cloudflare Access のアプリ「memori」で許可したメールアドレス�
   - `routes/` Void が URL に対応させるファイル。`api/[...path].ts` は `index.ts` の Hono アプリに渡すだけで、`api/live/` が WebSocket の入り口
   - `room.ts` 1つのページを開いている画面の集まり。更新を配り、DB に保存し、DB の変更を取り込む
   - `rooms.ts` ページやプロジェクトの変更を、部屋に知らせる
-  - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる
+  - `access.ts` Cloudflare Access のトークンから、使っている人を確かめる。`users.ts` は、使える人の一覧
   - `projects.ts` プロジェクトの一覧、作成、名前の変更、削除。URL のプロジェクトを使ってよい人か確かめる
   - `pages.ts` ページの読み書き。必ず URL のプロジェクトのものに絞る。タイトルを打ち終えたら、リンク元も書き換える
   - `memos.ts` メモの保存。日付のページへの追記と、共有のページの作成

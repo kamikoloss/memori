@@ -28,6 +28,7 @@ import {
   relinkAll,
   rowKey,
 } from "./relink.ts";
+import { ownedBy } from "./users.ts";
 
 const PAGE_SIZE = 60;
 const MAX_RELATED = 200;
@@ -156,7 +157,7 @@ async function findOthers(
         `SELECT ${CARD}, pr.name AS project FROM project_links l
          JOIN projects pr ON pr.name_key = l.project_key
          JOIN pages p ON p.project_id = pr.id AND p.title_key = l.target_key
-         WHERE l.page_id = ?1 AND pr.user_id = ?2 AND pr.id <> ?3`,
+         WHERE l.page_id = ?1 AND pr.user_id ${ownedBy("?2")} AND pr.id <> ?3`,
       )
       .bind(id, userId, projectId),
     db
@@ -165,7 +166,7 @@ async function findOthers(
          JOIN pages p ON p.id = l.page_id
          JOIN projects pr ON pr.id = p.project_id
          WHERE l.project_key = (SELECT name_key FROM projects WHERE id = ?3) AND l.target_key = ?1
-           AND pr.user_id = ?2 AND pr.id <> ?3
+           AND pr.user_id ${ownedBy("?2")} AND pr.id <> ?3
          ORDER BY p.updated_at DESC LIMIT ${MAX_RELATED}`,
       )
       .bind(key, userId, projectId),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, onSessionExpired } from "./api";
+import { ApiError, api, onSessionExpired } from "./api";
 import { Link } from "./Link";
 import { PageBox } from "./PageBox";
 import { ImageList } from "./pages/ImageList";
@@ -99,13 +99,13 @@ export function App() {
   const { path, visit } = useLocation();
   const [expired, setExpired] = useState(false);
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
 
   /** プロジェクトの一覧を最後に取得したときの visit */
   const [loadedAt, setLoadedAt] = useState(-1);
 
   const load = useCallback(async () => {
-    setFailed(false);
+    setFailed("");
     const { visit } = currentLocation();
     try {
       const loaded = await api.listProjects();
@@ -113,8 +113,9 @@ export function App() {
       setProjects(loaded);
       void flushMemos();
       setLoadedAt(visit);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      // 403 は、ログインはできたが、使える人ではない
+      setFailed(e instanceof ApiError && e.status === 403 ? e.message : "読み込めませんでした");
     }
   }, []);
 
@@ -166,7 +167,7 @@ export function App() {
       {memo && <MemoView key={visit} path={path} projects={projects} />}
       {failed && !memo && (
         <p className="empty">
-          読み込めませんでした。
+          {failed}。
           <button type="button" onClick={load}>
             もう一度試す
           </button>
