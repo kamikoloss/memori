@@ -16,6 +16,7 @@ Cloudflare 上で動く、Scrapbox 風のノートアプリ。ページ同士を
 | 全文検索 | D1 の FTS5 | 日本語は2文字ずつに分けて索引に入れる |
 | 画像 | Cloudflare R2 | アップロードした画像。バケットは公開せず、Worker を通して配信する |
 | ログイン | Cloudflare Access | 許可したメールアドレスの人だけが入れる。アプリ側に登録やログインの機能は無い |
+| AI からの操作 | MCP | `/mcp`。Claude から、画面と同じことができる |
 | テスト | Vitest / Playwright | 単体テスト / 実際の Worker と D1 を動かすブラウザテスト |
 | 開発・デプロイ | cf CLI + Workers Builds | `main` への push で自動デプロイ |
 
@@ -56,7 +57,7 @@ Cloudflare Access のアプリ「memori」で許可され、DB の `users` に�
   - 外しても、プロジェクトは残る。戻すと同じ ID でまた使える
 - ポリシーの書き換えには、Worker のシークレット `ACCESS_API_TOKEN` が要る。無い間は `users` だけを変える。Cloudflare のアカウント API トークンで、範囲は「Specified Access Policies」でこのアプリのポリシーだけ、権限は「Individual Access Policy: Admin」にする
 - Access のチーム名やアプリを変えたら、`worker/access.ts` の `ISSUER` と `AUDIENCE` も変える。合っていないと誰も使えない
-- Access アプリの対象は、本番をホスト名で、プレビューをホスト名(`*-memori`)と Worker のプレビュー(`preview_worker`)で指定する。本番も Worker 単位にすると、WebSocket がつながらない。独自ドメインなど、URL を増やすときは先にここへ足す。足さないと、ログイン画面が出ずに 401 になる
+- Access アプリ「memori」の対象は、本番をホスト名で、プレビューをホスト名(`*-memori`)と Worker のプレビュー(`preview_worker`)で指定する。本番も Worker 単位にすると、WebSocket がつながらない。独自ドメインなど、URL を増やすときは先にここへ足す。足さないと、ログイン画面が出ずに 401 になる
 - 手元(`localhost`)では Access を通らず、`dev@localhost` という人として扱う。Cookie の `dev_user` で別の人に切り替えられる
 
 ## 構成
@@ -96,6 +97,7 @@ Cloudflare Access のアプリ「memori」で許可され、DB の `users` に�
   - `memos.ts` メモの保存。日付のページへの追記と、共有のページの作成
   - `preview.ts` 共有された URL のページから、題名と画像を取り出す
   - `images.ts` 画像の保存、配信、削除
+  - `mcp.ts` Claude から使う入り口。`edits.ts` は、本文の一部の置き換え、`rpc.ts` は、MCP のやりとりと引数の確認
   - `relink.ts` 名前が変わったときの、リンク元の書き換え
   - `search.ts` 全文検索。索引の更新もここで行う
 - `public/` `manifest.webmanifest` はホーム画面に追加するための情報(`scripts/manifest.mjs` で作る)、`sw.js` はつながらないときもメモの入力画面を開くための Service Worker
@@ -135,6 +137,17 @@ Cloudflare Access のアプリ「memori」で許可され、DB の `users` に�
 - D1 の本文を部屋を通さずに書き換えたら、`worker/rooms.ts` の `refreshRooms` で知らせる。`PUT /api/projects/:project/pages/:id` とリンクの書き換えはそうしている
 - つなぐときに、ログインしている人、ページの持ち主、接続元のサイトを確かめる
 - ページやプロジェクトを削除すると、開いている画面は編集できなくなり、書きかけをコピーできる。プロジェクトの名前を変えると、新しい URL に移る
+
+## Claude からの操作
+
+- `https://memori.gloxi.workers.dev/mcp` を、Claude のコネクタ(Claude Code なら `claude mcp add --transport http`)に追加すると使える。MCP の Streamable HTTP で、状態は持たない。公式の SDK は CPU 時間が無料枠に収まらないので、要る分だけを `worker/rpc.ts` に自前で持つ
+- プロジェクト、ページ、メモ、画像について、画面でできることはすべてできる。ユーザーの管理だけはできない
+- 中では画面用の API(`worker/index.ts`)をそのまま呼ぶので、使える範囲や入力の決まりは画面と同じになる。画面にできることを増やしたら、`worker/mcp.ts` にも足す。記法を変えたら、そこの `INSTRUCTIONS` も直す
+- 一部の書き換えは、本文に1か所だけある文字列の置き換えで行う。全体の書き直しは、読んだときの `version` から変わっていれば断る。開いている画面にはすぐに出て、打っている途中の内容とも混ざる
+- 消したものは戻せない。ページの削除だけは、消した本文を Claude に返す
+- ログインは、`/mcp` だけを対象にした Access アプリ「memori - MCP」の Managed OAuth に任せる。許可する人のポリシーは「memori」と同じものを使う。アプリを作り直したら、`worker/access.ts` の `MCP_AUDIENCE` も変える
+- ログインの後に戻ってよい先は、Claude(`https://claude.ai/api/mcp/auth_callback`)と、手元の `localhost` だけにしてある。ほかの AI をつなぐときは、アプリの `allowed_uris` に足す
+- `/mcp` と重なるので、`mcp` という名前のプロジェクトは作れない
 
 ## メモ
 
