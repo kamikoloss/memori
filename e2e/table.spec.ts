@@ -108,7 +108,7 @@ test("「table:名前」と打って Enter しても表になり、セルの中�
   await line(page, 0).click();
   await page.keyboard.press("End");
   await page.keyboard.type("新");
-  await page.keyboard.press("Enter");
+  await line(page, 1).click();
   await expectSaved(page, `table:予定\n [${other}新]\t済み[x]\t\n \t\t\n \t\t`);
   await page.goto(projectPath());
   await expect(page.locator(".card", { hasText: title })).toHaveText(`${title}予定\n${other}新  済みx`);

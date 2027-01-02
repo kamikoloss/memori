@@ -15,8 +15,9 @@ import {
 test("新しいページを書くと保存され、一覧から開き直せる", async ({ page }) => {
   const title = unique("買い物");
   await page.goto(`${projectPath()}?new`);
-  await page.locator(".cm-content").click();
-  await page.keyboard.type(`${title}\n`);
+  await line(page, 0).click();
+  await page.keyboard.type(title);
+  await line(page, 1).click();
   await page.keyboard.type("[* 牛乳] を買う");
   // 保存を待たずに移動しても失われない
   await page.getByRole("link", { name: projectPath().slice(1) }).click();
@@ -74,7 +75,7 @@ test("同じタイトルのページは保存せず、知らせる", async ({ pa
   const title = unique("重複");
   await createPage(page.request, `${title}\n元の内容`);
   await page.goto(`${projectPath()}?new`);
-  await page.locator(".cm-content").click();
+  await line(page, 0).click();
   await page.keyboard.type(title);
   await expect(page.getByRole("status")).toContainText("同じタイトル");
   expect(await fetchText(page, title)).toBe(`${title}\n元の内容`);

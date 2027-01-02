@@ -71,7 +71,7 @@ test("タイトルの変更も、URL とリンク元を含めてほかの端末�
   await line(page, 0).click();
   await page.keyboard.press("End");
   await page.keyboard.type("新");
-  await page.keyboard.press("Enter");
+  await line(page, 1).click();
   await expect(phone).toHaveURL(pagePath(`${old}新`));
   await expect(line(tablet, 1)).toHaveText(`${old}新`);
   await tablet.keyboard.type("の続き");
