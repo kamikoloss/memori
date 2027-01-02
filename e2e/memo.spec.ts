@@ -108,7 +108,7 @@ test.describe("共有した URL の画像", () => {
     }
     expect(hits.slice(before)).toEqual(["/sjis", "/og.png"]);
     expect(await fetchText(page, "題名 (2)")).toMatch(
-      new RegExp(`^題名 \\(2\\)\n${site}/sjis\n\\[/api/images/[^\\]]+\\.png\\]$`),
+      new RegExp(`^題名 \\(2\\)\n\\[/api/images/[^\\]]+\\.png\\]\n${site}/sjis$`),
     );
   });
 

@@ -171,6 +171,53 @@ test("カーソルを合わせても画像のままで、下の行が動かな�
   expect(await below()).toBeCloseTo(before, 0);
 });
 
+for (const viewport of [{ width: 1280, height: 720 }, { width: 360, height: 640 }]) {
+  test(`タイトルのすぐ下の画像だけを幅いっぱいに広げ、縦長なら切り取る(幅 ${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route("https://example.com/**", (route) => {
+      const [, w, h] = /(\d+)x(\d+)/.exec(route.request().url())!;
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="teal"/></svg>`,
+      });
+    });
+    const src = (size: string) => `[https://example.com/${size}.svg]`;
+    const image = page.locator("img.cm-image");
+    const open = async (title: string, body: string) => {
+      await createPage(page.request, `${title}\n${body}`);
+      await page.goto(pagePath(title));
+      await expect
+        .poll(() => image.first().evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+      const { width } = (await line(page, 0).boundingBox())!;
+      return { full: width, box: (await image.first().boundingBox())! };
+    };
+
+    for (const [size, ratio] of [["200x100", 2], ["600x1800", 1 / 3]] as const) {
+      const { full, box } = await open(size, `${src(size)}\n${src(size)}\n下`);
+      expect(box.width).toBeCloseTo(full, 0);
+      expect(box.height).toBeCloseTo(Math.min(full / ratio, 428), 0);
+      expect((await image.nth(1).boundingBox())!.width).toBeLessThan(full / 1.5);
+
+      // カーソルを合わせても大きさは変わらない
+      // 測る間にもスクロールするので、2つの位置は同時に読む
+      const below = () =>
+        page.locator(".cm-line").evaluateAll((lines) => {
+          const top = (n: number) => lines[n]!.getBoundingClientRect().y;
+          return top(3) - top(0);
+        });
+      const before = await below();
+      await line(page, 3).click();
+      for (let i = 0; i < 5; i++) {
+        await page.keyboard.press("ArrowLeft");
+        expect(await below()).toBeCloseTo(before, 0);
+      }
+    }
+    const { full, box } = await open("字下げ", ` ${src("200x100")}`);
+    expect(box.width).toBeLessThan(full / 1.5);
+  });
+}
+
 test("画像と動画の前後にカーソルがあるときだけ、太い線を出す", async ({ page }) => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="teal"/></svg>';
   let requests = 0;
