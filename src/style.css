@@ -373,6 +373,14 @@ input {
 .add-box {
   display: flex;
   height: 32px;
+  border-radius: 6px;
+}
+/* 入力欄だけを囲むと線の右側が「＋」の下に隠れるので、全体を囲む */
+.add-box:has(input:focus-visible) {
+  outline: auto;
+}
+.add-box input:focus-visible {
+  outline: none;
 }
 .add-box input {
   padding-block: 0;
@@ -479,9 +487,8 @@ header .button {
 }
 @media (max-width: 640px) {
   header {
-    /* 長いプロジェクト名は省略し、入力欄は案内の文字が入る幅を残す */
-    grid-template-columns: minmax(0, auto) minmax(192px, 1fr);
-    column-gap: 8px;
+    /* 入力欄はいっぱいに広げず、半角で20文字ほどにする。長いプロジェクト名は省略する */
+    grid-template-columns: minmax(0, 1fr) 200px;
   }
 }
 .help {
