@@ -5,7 +5,6 @@ import type {
   Me,
   Project,
   ProjectImages,
-  ProjectInfo,
   SaveRequest,
   SaveResponse,
   SearchResponse,
@@ -69,7 +68,8 @@ export const api = {
 
   listProjects: () => request<Project[]>("/projects"),
   createProject: (name: string) => request<Project>("/projects", json("POST", { name })),
-  getProject: (project: string) => request<ProjectInfo>(inProject(project, "")),
+  /** プロジェクトが無ければ 404 の ApiError を投げる */
+  checkProject: (project: string) => request<void>(inProject(project, "")),
   renameProject: (project: string, name: string) =>
     request<RenameResponse>(inProject(project, ""), json("PATCH", { name })),
   deleteProject: (project: string) => request<void>(inProject(project, ""), { method: "DELETE" }),

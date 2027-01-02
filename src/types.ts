@@ -41,10 +41,6 @@ export interface RenameResponse extends Project {
   more: boolean;
 }
 
-export interface ProjectInfo {
-  pageCount: number;
-}
-
 export interface ImageInfo {
   /** 画像の URL。消すときの指定にも使う */
   path: string;

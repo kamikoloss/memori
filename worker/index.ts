@@ -9,7 +9,6 @@ import {
   MAX_TITLE_LENGTH,
   type Me,
   type ProjectImages,
-  type ProjectInfo,
   type RenameResponse,
   type SaveRequest,
 } from "../src/types.ts";
@@ -27,7 +26,6 @@ import {
 } from "./pages.ts";
 import {
   canUseProject,
-  countPages,
   createProject,
   deleteProject,
   listProjectIds,
@@ -115,9 +113,8 @@ app.post("/projects", async (c) => {
 
 const project = new Hono<ProjectEnv>();
 project.use(requireProject);
-project.get("/", async (c) =>
-  c.json<ProjectInfo>({ pageCount: await countPages(c.env.DB, c.get("projectId")) }),
-);
+// プロジェクトがあるかどうかだけを答える。無ければ requireProject が 404 を返す
+project.get("/", (c) => c.body(null, 204));
 project.patch("/", async (c) => {
   const name = parseProjectName(await c.req.json().catch(() => null));
   const renamed = await renameProject(c.env.DB, c.get("projectId"), name);
