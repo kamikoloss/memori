@@ -64,9 +64,12 @@ export async function getImage(
 }
 
 /** プロジェクトの画像をすべて、新しい順に返す */
-export async function listImages(bucket: R2Bucket, projectId: string): Promise<ImageInfo[]> {
+export async function listImages(
+  bucket: R2Bucket,
+  projectId: string,
+): Promise<Omit<ImageInfo, "deletesAt">[]> {
   const prefix = keyOf(projectId, "");
-  const images: ImageInfo[] = [];
+  const images: Omit<ImageInfo, "deletesAt">[] = [];
   let cursor: string | undefined;
   do {
     const res = await bucket.list({ prefix, cursor });

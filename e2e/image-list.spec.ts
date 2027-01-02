@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { api, createPage, createProject, pagePath, signIn, test } from "./helpers";
+import { api, createPage, createProject, fetchText, pagePath, signIn, test } from "./helpers";
 
 /** 1x1 の PNG */
 const PNG = Buffer.from(
@@ -95,4 +95,39 @@ test("消すのに失敗したら知らせ、選択を残す", async ({ page }) 
   await page.getByRole("button", { name: "削除する" }).click();
   await expect(page.getByRole("alert")).toContainText("削除できませんでした");
   await expect(page.getByRole("status")).toContainText("1 枚を選択中");
+});
+
+test("どのページにも使われていない画像を、消える時刻と一緒に赤枠で見せる", async ({ page }) => {
+  const [used, linked, unused] = [await upload(page), await upload(page), await upload(page)];
+  const other = await createProject(page.request);
+  await createPage(page.request, `写真\n[${used}]`);
+  await createPage(page.request, `別のプロジェクト\n[名前 http://localhost:4173${linked}]`, other);
+
+  await page.goto("/?images");
+  const thumb = (path: string) => page.locator(".thumb", { has: page.locator(`img[src="${path}"]`) });
+  await expect(thumb(unused)).toHaveClass(/unused/);
+  await expect(thumb(unused)).toContainText("に削除");
+  await expect(page.locator(".thumb.unused")).toHaveCount(1);
+  await expect(page.getByText("赤枠は")).toBeVisible();
+
+  await createPage(page.request, `もう1枚\n[${unused}]`);
+  await page.reload();
+  await expect(thumb(unused)).toBeVisible();
+  await expect(page.locator(".thumb.unused")).toHaveCount(0);
+  await expect(page.getByText("赤枠は")).toHaveCount(0);
+});
+
+test("タイトルが空でまだ保存できていないページの画像は、使っているとみなす", async ({ page }) => {
+  const path = await upload(page);
+  await createPage(page.request, "題\n本文");
+  await page.goto(pagePath("題"));
+  await page.getByText("本文").click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(`[${path}]`);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Delete");
+  const deletesAt = async () =>
+    (await (await page.request.get("/api/images")).json())[0].images[0].deletesAt;
+  await expect.poll(deletesAt).toBeNull();
+  expect(await fetchText(page, "題")).toBeDefined();
 });

@@ -17,6 +17,7 @@ const FILE = `[0-9a-f]{32}\\.(?:${Object.values(EXTENSIONS).join("|")})`;
 const FILE_RE = new RegExp(`^${FILE}$`);
 const PATH = `/api/images/[0-9a-f-]{32,36}/${FILE}`;
 const PARTS_RE = new RegExp(`^/api/images/([0-9a-f-]{32,36})/(${FILE})$`);
+const FILES_RE = new RegExp(FILE, "g");
 const NOTATION_RE = new RegExp(`\\[${PATH}\\]`, "g");
 
 /** 受け付けない画像なら、その理由を返す */
@@ -44,6 +45,9 @@ export function parseImagePath(path: string): { projectId: string; file: string 
   return projectId && file ? { projectId, file } : null;
 }
 export const isImagePath = (text: string) => parseImagePath(text) !== null;
+
+/** 本文に出てくるファイル名。URL がどんな書き方の中にあっても拾う */
+export const filesIn = (text: string) => [...new Set(text.match(FILES_RE))];
 
 /** 検索の索引に、画像の URL を入れないために使う */
 export const withoutImages = (text: string) => text.replace(NOTATION_RE, " ");

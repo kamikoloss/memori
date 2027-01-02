@@ -48,6 +48,8 @@ interface Options {
     get(): Promise<RoomRecord | null>;
     put(record: RoomRecord): Promise<void>;
     clear(): Promise<void>;
+    /** DB に保存できていない本文が使っているファイルを、消されないようにする。put で clean になるか、clear で終わる */
+    hold(text: string): Promise<void>;
   };
   find(): Promise<Page | null>;
   save(body: SaveRequest): Promise<SaveResponse>;
@@ -207,6 +209,7 @@ export class PageRoom {
         console.error(e);
         this.changed = true;
         this.schedule(this.options.retryDelay ?? 5000);
+        await this.options.store.hold(this.text).catch(console.error);
         await this.setStatus("error");
       })
       .finally(() => {
@@ -243,6 +246,7 @@ export class PageRoom {
     const problem = problemOf(text);
     if (problem) {
       this.changed = true;
+      await this.options.store.hold(text);
       await this.setStatus(problem);
       return true;
     }
@@ -253,6 +257,7 @@ export class PageRoom {
       if (result.reason === "duplicate") {
         // 入力途中のタイトルが偶然重なっただけかもしれないので、次の入力でまた試す
         if (this.text !== text) return false;
+        await this.options.store.hold(text);
         await this.setStatus("duplicate");
         return true;
       }

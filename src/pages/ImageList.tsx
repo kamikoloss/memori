@@ -11,6 +11,13 @@ const formatSize = (bytes: number) =>
     ? `${Math.ceil(bytes / 1024)} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const formatDate = (time: number) => new Date(time).toLocaleDateString("ja-JP");
+const formatTime = (time: number) =>
+  new Date(time).toLocaleString("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 const totalSize = (images: ImageInfo[]) => images.reduce((sum, { size }) => sum + size, 0);
 
 /** すべてのプロジェクトの画像を見て、まとめて消す。本文の記法は書き換えない */
@@ -83,6 +90,11 @@ export function ImageList() {
           </button>
         </p>
       )}
+      {all.some(({ deletesAt }) => deletesAt !== null) && (
+        <p className="note">
+          赤枠は、どのページにも使われていない画像です。使われないままなら、書いてある時刻に自動で消えます。
+        </p>
+      )}
       {list?.length === 0 && <p className="empty">画像はまだありません。</p>}
       {list?.map(({ project, images }) => (
         <section key={project} aria-label={project}>
@@ -104,7 +116,7 @@ export function ImageList() {
           <ul className="cards">
             {images.map((image) => (
               <li key={image.path}>
-                <label className="thumb">
+                <label className={image.deletesAt === null ? "thumb" : "thumb unused"}>
                   <img src={image.path} alt="" loading="lazy" decoding="async" />
                   <span>
                     <input
@@ -126,6 +138,7 @@ export function ImageList() {
                       {formatSize(image.size)}
                     </a>
                   </span>
+                  {image.deletesAt !== null && <small>{formatTime(image.deletesAt)} に削除</small>}
                 </label>
               </li>
             ))}

@@ -19,7 +19,11 @@ export function createDb(until?: string) {
     return {
       bind: (...next: SQLInputValue[]) => prepare(sql, next),
       first: async () => all()[0] ?? null,
-      all: async () => ({ results: all() }),
+      all: async () => {
+        const results = all();
+        const { changes } = sqlite.prepare("SELECT changes() AS changes").get()!;
+        return { results, meta: { changes: Number(changes) } };
+      },
       run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } }),
     };
   };

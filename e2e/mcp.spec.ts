@@ -139,7 +139,7 @@ test("画像を追加し、見て、消せる", async ({ page: { request } }) =>
     { type: "image", data, mimeType: "image/png" },
   ]);
   expect((await call(request, "list_images", { project })).data).toMatchObject([
-    { project, images: [{ path }] },
+    { project, images: [{ path, deletesAt: expect.any(String) }] },
   ]);
   expect((await call(request, "delete_images", { paths: [path] })).data).toEqual({ deleted: 1 });
   expect((await call(request, "view_image", { path })).error).toBe(true);

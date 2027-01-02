@@ -38,6 +38,7 @@ import {
 import { settleProject } from "./relink.ts";
 import { listRooms, notifyRelinked, refreshRooms, removeRooms, renameRooms } from "./rooms.ts";
 import { searchPages } from "./search.ts";
+import { withDeletesAt } from "./unused.ts";
 
 const MAX_QUERY_LENGTH = 100;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -200,7 +201,13 @@ app.get("/images", async (c) => {
       images: await listImages(c.env.IMAGES, id),
     })),
   );
-  return c.json<ProjectImages[]>(list.filter(({ images }) => images.length));
+  // すべてのページの本文を調べるので、まとめて1回で済ませる
+  const images = await withDeletesAt(c.env.DB, list.flatMap((p) => p.images));
+  return c.json<ProjectImages[]>(
+    list
+      .filter((p) => p.images.length)
+      .map((p) => ({ ...p, images: images.splice(0, p.images.length) })),
+  );
 });
 app.post("/images/delete", async (c) => {
   const body = (await c.req.json().catch(() => null)) as { paths?: unknown } | null;
