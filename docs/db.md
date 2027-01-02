@@ -16,7 +16,7 @@ erDiagram
 - ページを消すと、`links`、`project_links`、`page_rooms`、`page_search_state` の行も一緒に消える(`ON DELETE CASCADE`)
 - プロジェクトを消すときは、Worker が先に画像とページを消す
 - 時刻はすべて、1970年からのミリ秒
-- 画像の本体は DB ではなく R2(`memori-images`)にある。同時編集中の内容は Durable Object にもあるが、正しい内容は DB の `pages`
+- 画像の本体は DB ではなく R2(`memori-files`)にある。同時編集中の内容は Durable Object にもあるが、正しい内容は DB の `pages`
 
 ## users
 
